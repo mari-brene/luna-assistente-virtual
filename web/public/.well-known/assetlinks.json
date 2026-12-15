@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.maribrene.luna",
+      "sha256_cert_fingerprints": ["7B:5F:8C:3C:04:67:8A:67:93:93:7D:4F:78:D1:03:1F:7B:2A:02:93:84:74:46:01:19:DD:B8:DB:A1:05:DC:F2"]
+    }
+  }
+]

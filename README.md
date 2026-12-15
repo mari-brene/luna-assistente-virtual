@@ -143,6 +143,15 @@ A Luna pode ser instalada como aplicativo no celular e no computador, direto do 
 - **Botão Instalar:** aparece só quando o navegador oferece a instalação (`beforeinstallprompt`) e some quando o app já está instalado.
 - **Cabeçalhos** (`web/vercel.json`): o `sw.js` vai sem cache, para as atualizações chegarem na hora; os `/assets/` vão como imutáveis.
 
+### App Android (APK)
+
+A pasta `android/` empacota o site como **Trusted Web Activity**: um app Android de verdade (ícone, tela de abertura, notificações) que abre a Luna em tela cheia usando o Chrome do aparelho. A interface continua sendo o front web, então toda atualização no site já aparece no app.
+
+- **Baixar:** [luna.apk](https://github.com/mari-brene/luna-assistente-virtual/releases/latest/download/luna.apk). No celular, permita "instalar apps desconhecidos" quando o Android pedir.
+- **Build:** o workflow `apk.yml` (GitHub Actions) gera e assina o APK a cada mudança em `android/` e publica em *Releases*. Também dá para rodar manualmente em Actions → apk → *Run workflow*.
+- **Assinatura:** os segredos `LUNA_KEYSTORE_B64` (keystore em base64) e `LUNA_KEYSTORE_SENHA` ficam em *Settings → Secrets → Actions*. A impressão digital SHA-256 dessa chave fica em `web/public/.well-known/assetlinks.json`, e é ela que prova ao Android que o app e o site são da mesma dona: sem isso, aparece uma barra de endereço no topo. Sem os segredos, o workflow usa uma chave temporária.
+- **Play Store:** o mesmo projeto gera o pacote da loja com `gradle -p android bundleRelease`.
+
 ### Teste ponta a ponta
 
 `web/e2e/teste_front.py` abre o **build de produção no Chromium** (Playwright) e conversa com o `ServicoLuna` real, com a voz simulada. São 22 cenários: texto, voz, pergunta com o microfone reabrindo, timers, links, ajuda, mudo, recarregar a página, isolamento entre usuários, servidor offline, servidor acordando, IA (com Gemini simulado), mudo no meio da fala, clima com localização permitida e negada, e layout no celular.

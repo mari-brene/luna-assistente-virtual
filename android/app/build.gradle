@@ -1,0 +1,46 @@
+// App Android da Luna: um Trusted Web Activity que abre o site em tela cheia, no Chrome.
+// A interface continua sendo o front web; este projeto só empacota.
+plugins {
+    id "com.android.application"
+}
+
+def env = System.getenv()
+
+android {
+    namespace "io.github.maribrene.luna"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "io.github.maribrene.luna"
+        minSdk 21
+        targetSdk 35
+        // no CI, cada build ganha um número maior, para o Android aceitar como atualização
+        versionCode((project.findProperty("versionCode") ?: "1") as int)
+        versionName "1.0." + (project.findProperty("versionCode") ?: "0")
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(env.LUNA_KEYSTORE ?: "luna.keystore")
+            storePassword env.LUNA_KEYSTORE_SENHA
+            keyAlias "luna"
+            keyPassword env.LUNA_KEYSTORE_SENHA
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

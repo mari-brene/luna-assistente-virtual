@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">Luna</string>
+    <string name="hostName">mari-brene-luna.vercel.app</string>
+    <string name="launchUrl">https://mari-brene-luna.vercel.app/?origem=android</string>
+    <string name="providerAuthority">io.github.maribrene.luna.fileprovider</string>
+    <string name="assetStatements" translatable="false">
+        [{ \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+           \"target\": {\"namespace\": \"web\", \"site\": \"https://mari-brene-luna.vercel.app\"} }]
+    </string>
+</resources>
