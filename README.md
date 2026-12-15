@@ -35,7 +35,7 @@ Os emojis aparecem no terminal, mas são removidos antes da síntese de voz.
 | 💱 Finanças | "Cotação do dólar e do bitcoin" · "Quanto é 50 dólares em reais?" (USD, EUR, GBP, ARS, JPY, BTC, ETH) |
 | ⛅ Clima | "Clima em Recife" · "Como está o tempo hoje em Natal?" · "Vai chover amanhã?" (usa a sua localização ou pergunta a cidade) |
 | 📰 Notícias | "Últimas notícias" · "Notícias sobre tecnologia" |
-| 🎧 Música | "Tocar Legião Urbana" (Spotify) · "Tocar Queen no YouTube" |
+| 🎧 Música | "Tocar Legião Urbana" (YouTube) · "Tocar Queen no Spotify" |
 | 🌍 Tradução | "Como se diz bom dia em francês?" · "Traduzir para o espanhol" · "Traduzir para o português" (ouve em inglês) |
 | 📝 Lembretes | "Lembrar de pagar a internet" · "Anota que a reunião é às 15h" · "Ver lembretes" · "Apagar lembrete 2" · "Limpar lembretes" |
 | 💻 Sistema | "Abrir Discord" · "Desligar o computador em 40 minutos" / "em meia hora" · "Cancelar desligamento" |
@@ -114,7 +114,7 @@ npm run dev                   # http://localhost:3000 (com a API rodando)
 
 - **Voz:** usa a Web Speech API. O `SpeechRecognition` escuta e o `speechSynthesis` fala, sem custo e sem chave. O reconhecimento funciona no Chrome e no Edge; nos outros navegadores dá para digitar.
 - **Ações no navegador:**
-  - `abrir_url` abre uma nova aba e também vira um botão na mensagem, caso o navegador bloqueie o pop-up;
+  - `abrir_url` abre uma nova aba e também vira um botão na mensagem ("Abrir no YouTube ↗"), caso o navegador bloqueie o pop-up;
   - `timer` mostra uma contagem regressiva e avisa por voz e por notificação;
   - os timers podem ser cancelados por voz ou pelo ×.
 - **Conversa por voz:** quando a Luna faz uma pergunta ("Qual é o lembrete?"), o microfone reabre sozinho. Na tradução para o português, ele escuta em inglês.
@@ -207,6 +207,7 @@ A IA recebe uma única ferramenta, `executar_comando(frase)`, e a lista de exemp
 - `nome` / `palavra_ativacao`: identidade e a palavra que a desperta
 - `cidade_padrao`: usada no **desktop** quando você pergunta só "clima" (na web, a Luna usa a localização do navegador ou pergunta a cidade)
 - `fuso_horario`: fuso da hora e da data faladas (o servidor pode estar em UTC)
+- `musica_padrao`: onde "tocar …" abre a busca: `youtube` (padrão) ou `spotify`. Dizer o serviço na frase ("… no Spotify") tem prioridade
 - `pomodoro`: minutos de foco e pausa
 - `programas` / `apelidos_programas`: o que ela consegue abrir, com o comando de cada sistema operacional (`Windows`, `Linux`, `Darwin`)
 
@@ -297,7 +298,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-São 233 testes, que rodam em menos de 1 segundo, sem internet e sem tocar no sistema:
+São 239 testes, que rodam em menos de 1 segundo, sem internet e sem tocar no sistema:
 
 - as APIs são simuladas e cada teste usa um SQLite temporário, e um PostgREST falso em memória testa o Supabase com os filtros e headers reais;
 - a API é testada de ponta a ponta com o `TestClient`, incluindo validação, CORS e fluxo de sessão;

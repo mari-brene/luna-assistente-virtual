@@ -181,8 +181,8 @@ with sync_playwright() as p:
 
     print("3. ação abrir_url")
     enviar(page, "tocar Queen")
-    expect(ultima_luna(page).get_by_role("link", name="Abrir no Spotify ↗")).to_have_attribute("href", "https://open.spotify.com/search/Queen")
-    assert page.evaluate("window.__abertos") == ["https://open.spotify.com/search/Queen"]
+    expect(ultima_luna(page).get_by_role("link", name="Abrir no YouTube ↗")).to_have_attribute("href", "https://www.youtube.com/results?search_query=Queen")
+    assert page.evaluate("window.__abertos") == ["https://www.youtube.com/results?search_query=Queen"]
     ok("link na mensagem + window.open chamado")
 
     print("4. timer dispara")
@@ -333,11 +333,11 @@ with sync_playwright() as p:
     assert "Júpiter" in r and "✨ IA" in r, r
     r = enviar(page, "quero ouvir aquela banda do Freddie Mercury")
     assert "Queen" in r and "✨ IA" in r, r
-    expect(ultima_luna(page).get_by_role("link", name="Abrir no Spotify ↗")).to_be_visible()
+    expect(ultima_luna(page).get_by_role("link", name="Abrir no YouTube ↗")).to_be_visible()
     r = enviar(page, "que horas são")
     assert "✨ IA" not in r  # comando local não leva o selo
     page.screenshot(path=SHOTS / "8-ia.png")
-    ok("selo ✨ IA só nas respostas da IA; pedido livre virou comando de música")
+    ok("selo ✨ IA só nas respostas da IA; pedido livre virou comando de música (YouTube)")
 
     print("19. mudo no meio de uma resposta longa")
     page.evaluate("window.__duracaoFala = 400")

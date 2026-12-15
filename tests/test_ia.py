@@ -400,7 +400,7 @@ def test_grok_chama_ferramenta(monkeypatch, roteador):
     roteador(grok=[grok_ok(frase_comando="tocar Queen")])
     luna = Luna(carregar_config(), plataforma="web")
     r = luna.processar("quero ouvir aquela banda do Freddie Mercury", Sessao("s" * 20))
-    assert r.via_ia and r.acoes[0].dados["url"].endswith("/search/Queen")
+    assert r.via_ia and r.acoes[0].dados["url"].endswith("search_query=Queen")
 
 
 def test_grok_memoria_vira_assistant(monkeypatch, roteador):

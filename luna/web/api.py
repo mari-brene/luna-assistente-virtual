@@ -44,7 +44,7 @@ class FalaSaida(BaseModel):
 
 class AcaoSaida(BaseModel):
     tipo: str = Field(examples=["abrir_url"])
-    dados: dict = Field(examples=[{"url": "https://open.spotify.com/search/Queen"}])
+    dados: dict = Field(examples=[{"url": "https://www.youtube.com/results?search_query=Queen"}])
 
 
 class RespostaSaida(BaseModel):

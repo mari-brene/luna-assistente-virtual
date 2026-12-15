@@ -115,7 +115,8 @@ FALAS: dict[str, list[str]] = {
     "noticias_vazio": ["Não achei notícias.", "Nenhuma notícia. Ou o mundo ficou em paz, ou o feed quebrou."],
     # ---------------------------------------------------------------- música
     "spotify": ["Procurando {musica} no Spotify 🎧", "Bora de {musica}! 🎶", "{musica}? Bom gosto. Abrindo no Spotify."],
-    "musica_youtube": ["Abrindo {musica} no YouTube 🎵", "{musica} no YouTube, saindo!"],
+    "musica_youtube": ["Abrindo {musica} no YouTube 🎵", "{musica} no YouTube, saindo!", "Bora de {musica}! 🎶",
+                       "{musica}? Bom gosto. Abrindo no YouTube."],
     # ---------------------------------------------------------------- tradução
     "traduzir_pergunta": ["O que você quer traduzir para {idioma}?", "Manda a frase que eu traduzo para {idioma}."],
     "traduzir_ingles": ["Fala a frase em inglês.", "Go ahead, fala em inglês."],

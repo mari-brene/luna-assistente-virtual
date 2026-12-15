@@ -46,7 +46,7 @@ def test_iniciar_sem_corpo_e_com_corpo(cliente):
 
 def test_acao_no_formato_documentado(cliente):
     acoes = cliente.post("/api/comando", json={"frase": "tocar Queen"}).json()["acoes"]
-    assert acoes == [{"tipo": "abrir_url", "dados": {"url": "https://open.spotify.com/search/Queen"}}]
+    assert acoes == [{"tipo": "abrir_url", "dados": {"url": "https://www.youtube.com/results?search_query=Queen"}}]
 
 
 @pytest.mark.parametrize("corpo", [{}, {"frase": ""}, {"frase": "a" * 501}, {"frase": "   "}, {"frase": "oi", "sessao_id": "x" * 65}])

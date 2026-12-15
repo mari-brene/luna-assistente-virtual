@@ -5,6 +5,7 @@
   "voz_ativa": true,
   "cidade_padrao": "Joinville",
   "fuso_horario": "America/Sao_Paulo",
+  "musica_padrao": "youtube",
   "pomodoro": {
     "foco_min": 25,
     "pausa_min": 5

@@ -41,7 +41,26 @@ def test_pesquisa_google_abre_url(luna, sessao):
     assert "%C3%A1gua" in url["url"]  # acento preservado e codificado
 
 
-def test_tocar_no_spotify(luna, sessao):
+def test_tocar_abre_o_youtube_por_padrao(luna, sessao):
+    r = luna.processar("tocar Legião Urbana", sessao)
+    [url] = acoes(r, "abrir_url")
+    assert url["url"] == "https://www.youtube.com/results?search_query=Legi%C3%A3o%20Urbana"
+    assert "YouTube" in r.texto or "Bora" in r.texto or "Bom gosto" in r.texto
+
+
+@pytest.mark.parametrize("frase", ["coloca Queen", "bota Queen no YouTube", "toque Queen pelo YouTube"])
+def test_outras_formas_de_pedir_musica(luna, sessao, frase):
+    [url] = acoes(luna.processar(frase, sessao), "abrir_url")
+    assert url["url"] == "https://www.youtube.com/results?search_query=Queen"
+
+
+def test_padrao_configuravel_para_spotify(luna, sessao):
+    luna.config = {**luna.config, "musica_padrao": "spotify"}
+    [url] = acoes(luna.processar("tocar Queen", sessao), "abrir_url")
+    assert url["url"] == "https://open.spotify.com/search/Queen"
+
+
+def test_tocar_no_spotify_quando_pedido(luna, sessao):
     r = luna.processar("tocar Legião Urbana no Spotify", sessao)
     [url] = acoes(r, "abrir_url")
     assert url["url"] == "https://open.spotify.com/search/Legi%C3%A3o%20Urbana"
