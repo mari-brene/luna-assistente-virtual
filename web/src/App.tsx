@@ -6,6 +6,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
 import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
+import { comandoDoAtalho, usarInstalacao } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
 import { calar, escutar, falar, reconhecimentoDisponivel } from "./voz";
@@ -53,6 +54,8 @@ export function App() {
   const pararEscuta = useRef<(() => void) | null>(null);
   const iniciado = useRef(false);
   const temMicrofone = reconhecimentoDisponivel();
+  const instalar = usarInstalacao();
+  const atalho = useRef<string | null>(comandoDoAtalho()); // ex.: atalho "Ver lembretes" do ícone
 
   const guardarSessao = (id: string) => {
     sessao.current = id;
@@ -109,6 +112,14 @@ export function App() {
     iniciado.current = true;
     void conectar();
   }, [conectar]);
+
+  // atalho do app: executa o comando assim que a Luna estiver online
+  useEffect(() => {
+    if (status !== "online" || !atalho.current) return;
+    const comando = atalho.current;
+    atalho.current = null;
+    void enviar(comando, "texto");
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------ voz
   function ouvir(idioma = "pt-BR") {
@@ -201,6 +212,11 @@ export function App() {
           </div>
         </div>
         <div className="acoes-topo">
+          {instalar && (
+            <button type="button" className="instalar" onClick={() => void instalar()} title="Instalar a Luna como app">
+              Instalar
+            </button>
+          )}
           <button
             type="button"
             className="icone"

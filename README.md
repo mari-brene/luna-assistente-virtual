@@ -123,6 +123,26 @@ npm run dev                   # http://localhost:3000 (com a API rodando)
 - **Ajuda:** o botão `?` lista as habilidades disponíveis na web; tocar num exemplo envia o comando.
 - **Acessibilidade:** a conversa é um `role="log"` com `aria-live`, os botões têm rótulos, a navegação funciona pelo teclado e as animações respeitam `prefers-reduced-motion`.
 
+### App instalável (PWA)
+
+A Luna pode ser instalada como aplicativo no celular e no computador, direto do site, sem loja:
+
+| Onde | Como instalar |
+|---|---|
+| Android (Chrome) | botão **Instalar** no topo, ou menu ⋮ → *Instalar app* |
+| iPhone/iPad (Safari) | Compartilhar → *Adicionar à Tela de Início* |
+| Computador (Chrome/Edge) | botão **Instalar** no topo, ou ícone de instalação na barra de endereço |
+
+- **Manifesto** (`web/public/manifest.webmanifest`): nome, cores, ícones normais e *maskable* (192/512) e atalhos no ícone ("Ver lembretes", "Iniciar pomodoro"). O atalho abre `/?comando=...`, que é executado assim que a Luna fica online, e depois a URL é limpa.
+- **Service worker** (`web/public/sw.js`, registrado só no build de produção):
+  - abrir o app usa a rede primeiro e, sem internet, a última versão guardada;
+  - os arquivos com hash em `/assets/` vêm do cache;
+  - os ícones e o manifesto vêm do cache e são atualizados em segundo plano;
+  - **as chamadas à API nunca passam pelo cache**.
+  Ao mudar a estratégia, troque `VERSAO` no topo do arquivo.
+- **Botão Instalar:** aparece só quando o navegador oferece a instalação (`beforeinstallprompt`) e some quando o app já está instalado.
+- **Cabeçalhos** (`web/vercel.json`): o `sw.js` vai sem cache, para as atualizações chegarem na hora; os `/assets/` vão como imutáveis.
+
 ### Teste ponta a ponta
 
 `web/e2e/teste_front.py` abre o **build de produção no Chromium** (Playwright) e conversa com o `ServicoLuna` real, com a voz simulada. São 22 cenários: texto, voz, pergunta com o microfone reabrindo, timers, links, ajuda, mudo, recarregar a página, isolamento entre usuários, servidor offline, servidor acordando, IA (com Gemini simulado), mudo no meio da fala, clima com localização permitida e negada, e layout no celular.
@@ -131,6 +151,7 @@ npm run dev                   # http://localhost:3000 (com a API rodando)
 cd web && npm run build && cd ..
 pip install playwright && python -m playwright install chromium
 python web/e2e/teste_front.py
+python web/e2e/teste_pwa.py     # manifesto, service worker, critério de instalação do Chrome, offline e atalhos
 ```
 
 ## Deploy

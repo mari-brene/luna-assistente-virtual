@@ -141,6 +141,21 @@ h1 {
   background: var(--superficie-2);
 }
 
+.instalar {
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--roxo), var(--roxo-forte));
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35);
+}
+.instalar:hover {
+  filter: brightness(1.08);
+}
+
 /* ------------------------------------------------------------------ avisos */
 .aviso {
   display: flex;
