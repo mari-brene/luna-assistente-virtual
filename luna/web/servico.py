@@ -29,13 +29,20 @@ class ServicoLuna:
         resposta = self.luna.saudacao(sessao, exigir_ativacao=False)
         return self._saida(resposta, sessao.id, nova)
 
-    def comando(self, frase: str, sessao_id: str | None = None) -> dict:
+    def comando(self, frase: str, sessao_id: str | None = None,
+                local: tuple[float, float] | None = None) -> dict:
         frase = (frase or "").strip()
         if not frase:
             raise FraseInvalida("A frase está vazia.")
         if len(frase) > TAMANHO_MAXIMO_FRASE:
             raise FraseInvalida(f"A frase passa de {TAMANHO_MAXIMO_FRASE} caracteres.")
         sessao, nova = self.sessoes.obter(sessao_id)
+        if local is not None:
+            lat, lon = local
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise FraseInvalida("Coordenadas inválidas.")
+            # arredondadas (~1 km): o suficiente para o clima, sem guardar a posição exata
+            sessao.local = (round(lat, 2), round(lon, 2))
         resposta = self.luna.processar(frase, sessao)
         return self._saida(resposta, sessao.id, nova)
 

@@ -80,3 +80,13 @@ def test_health_check_nao_polui_o_log():
         return logging.LogRecord("uvicorn.access", logging.INFO, "", 0, msg, None, None)
     assert not filtro.filter(registro('10.0.0.1:123 - "GET /api/saude HTTP/1.1" 200'))
     assert filtro.filter(registro('10.0.0.1:123 - "POST /api/comando HTTP/1.1" 200'))
+
+
+def test_comando_aceita_localizacao(cliente):
+    r = cliente.post("/api/comando", json={"frase": "que horas são", "local": {"lat": -26.3, "lon": -48.85}})
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize("local", [{"lat": 95, "lon": 0}, {"lat": 0}, {"lat": "x", "lon": 1}])
+def test_localizacao_invalida_devolve_422(cliente, local):
+    assert cliente.post("/api/comando", json={"frase": "clima", "local": local}).status_code == 422

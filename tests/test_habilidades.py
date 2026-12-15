@@ -229,3 +229,72 @@ def test_resposta_serializa_para_json(luna, sessao):
     r = luna.processar("tocar Queen", sessao)
     dados = json.loads(json.dumps(r.para_dict()))
     assert dados["acoes"][0]["tipo"] == "abrir_url"
+
+
+# ------------------------------------------------------- clima: de onde vem o lugar
+def _clima_com_area(area="Curitiba", maxima=28, chuva=10):
+    dados = _clima(maxima, chuva)
+    dados["nearest_area"] = [{"areaName": [{"value": area}], "region": [{"value": "Parana"}]}]
+    return dados
+
+
+@pytest.mark.parametrize("frase, cidade, amanha", [
+    ("como está o tempo hoje em Recife?", "Recife", None),
+    ("qual a temperatura de hoje em Belo Horizonte", "Belo Horizonte", None),
+    ("previsão do tempo para amanhã em Porto Alegre", "Porto Alegre", "amanha"),
+    ("clima de Manaus", "Manaus", None),
+    ("tempo agora em Salvador", "Salvador", None),
+    ("vai fazer frio amanhã em Gramado?", "Gramado", "amanha"),
+    ("está chovendo em São Paulo?", "São Paulo", None),
+    ("clima lá em Natal", "Natal", None),
+])
+def test_clima_entende_varias_formas_de_perguntar(frase, cidade, amanha):
+    from luna.core.registro import encontrar
+    hab, args, _ = encontrar(frase, plataforma="web")
+    assert hab.nome == "clima.clima"
+    assert args.get("cidade") == cidade and args.get("amanha") == amanha
+
+
+@pytest.mark.parametrize("frase", ["como está o clima?", "vai chover hoje?", "clima aqui", "previsão do tempo"])
+def test_clima_sem_cidade(frase):
+    from luna.core.registro import encontrar
+    hab, args, _ = encontrar(frase, plataforma="web")
+    assert hab.nome == "clima.clima" and "cidade" not in args
+
+
+def test_web_usa_a_localizacao_do_navegador(luna_web, sessao, api_falsa, monkeypatch):
+    chamadas = []
+    api_falsa({"wttr.in": _clima_com_area("Curitiba")})
+    import requests as _r
+    original = _r.get
+    monkeypatch.setattr("requests.get", lambda url, *a, **k: (chamadas.append(url), original(url, *a, **k))[1])
+    sessao.local = (-25.43, -49.27)
+    r = luna_web.processar("como está o clima?", sessao)
+    assert chamadas and chamadas[0].endswith("/-25.43%2C-49.27")
+    assert "Curitiba" in r.texto and "Joinville" not in r.texto
+
+
+def test_web_sem_localizacao_pergunta_a_cidade(luna_web, sessao, api_falsa):
+    api_falsa({"wttr.in/Recife": _clima_com_area("Recife")})
+    r = luna_web.processar("vai chover amanhã?", sessao)
+    assert r.aguardando_resposta and "Joinville" not in r.texto
+    r = luna_web.processar("em Recife, por favor", sessao)
+    assert not r.aguardando_resposta
+    assert "Recife" in r.texto and "amanhã" in r.texto.lower()
+
+
+def test_cidade_na_frase_tem_prioridade_sobre_a_localizacao(luna_web, sessao, api_falsa):
+    api_falsa({"wttr.in/Manaus": _clima_com_area("Manaus")})
+    sessao.local = (-25.43, -49.27)
+    assert "Manaus" in luna_web.processar("clima em Manaus", sessao).texto
+
+
+def test_desktop_continua_usando_a_cidade_padrao(luna, sessao, api_falsa):
+    api_falsa({"wttr.in/Joinville": _clima_com_area("Joinville")})
+    assert "Joinville" in luna.processar("como está o clima?", sessao).texto
+
+
+def test_localizacao_sem_nome_de_area(luna_web, sessao, api_falsa):
+    api_falsa({"wttr.in": _clima(28, 10)})  # resposta sem nearest_area
+    sessao.local = (-25.43, -49.27)
+    assert "perto de você" in luna_web.processar("clima", sessao).texto

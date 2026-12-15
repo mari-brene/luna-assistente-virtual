@@ -26,9 +26,15 @@ class SessaoEntrada(BaseModel):
     sessao_id: str | None = Field(default=None, max_length=64, description="ID salvo no navegador, se houver")
 
 
+class Coordenadas(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
 class ComandoEntrada(BaseModel):
     frase: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_FRASE, examples=["clima em Joinville"])
     sessao_id: str | None = Field(default=None, max_length=64)
+    local: Coordenadas | None = Field(default=None, description="Localização do navegador (opcional), usada no clima")
 
 
 class FalaSaida(BaseModel):
@@ -108,7 +114,8 @@ def criar_app(servico: ServicoLuna | None = None) -> FastAPI:
     def comando(entrada: ComandoEntrada) -> dict:
         """Processa uma frase. Guarde o `sessao_id` devolvido e envie-o nas próximas chamadas."""
         try:
-            return servico.comando(entrada.frase, entrada.sessao_id)
+            local = (entrada.local.lat, entrada.local.lon) if entrada.local else None
+            return servico.comando(entrada.frase, entrada.sessao_id, local)
         except FraseInvalida as erro:
             raise HTTPException(status_code=422, detail=str(erro)) from erro
 

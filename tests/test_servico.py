@@ -70,3 +70,23 @@ def test_habilidades_web_tem_exemplo_e_nao_tem_desktop(servico):
 
 def test_saida_e_json(servico):
     json.dumps(servico.comando("iniciar pomodoro"))
+
+
+def test_localizacao_vai_para_a_sessao_arredondada(servico):
+    sid = servico.iniciar()["sessao_id"]
+    servico.comando("que horas são", sid, local=(-26.304512, -48.845871))
+    sessao, _ = servico.sessoes.obter(sid)
+    assert sessao.local == (-26.3, -48.85)
+
+
+@pytest.mark.parametrize("local", [(91, 0), (0, 181), (-90.5, 10)])
+def test_localizacao_invalida(servico, local):
+    with pytest.raises(FraseInvalida):
+        servico.comando("clima", local=local)
+
+
+def test_sem_localizacao_nao_apaga_a_anterior(servico):
+    sid = servico.iniciar()["sessao_id"]
+    servico.comando("oi", sid, local=(-25.43, -49.27))
+    servico.comando("oi", sid)
+    assert servico.sessoes.obter(sid)[0].local == (-25.43, -49.27)

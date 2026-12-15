@@ -104,6 +104,11 @@ FALAS: dict[str, list[str]] = {
     "clima_chuva": ["☔ Leva guarda-chuva, hein.", "☔ Melhor não lavar o carro.", "☔ Dia perfeito pra ficar codando em casa."],
     "clima_calor": ["🥵 Hidrata, que o processador humano superaquece.", "🥵 Calor de servidor sem ar-condicionado."],
     "clima_frio": ["🥶 Casaquinho obrigatório.", "🥶 Clima de café quente e debug."],
+    "clima_qual_cidade": [
+        "De qual cidade? Me fala que eu olho o céu de lá ☁️",
+        "Pra qual cidade? Ainda não sei onde você está 🗺️",
+        "Clima de onde? Diz a cidade que eu consulto.",
+    ],
     "clima_erro": ["Não consegui ver o clima de {cidade}.", "O satélite não quis me contar sobre {cidade}. Tenta de novo?"],
     # ------------------------------------------------------------- notícias
     "noticias_intro": ["Três manchetes{tema}:", "Fresquinhas{tema} 📰:", "Olha o que tá rolando{tema}:"],
