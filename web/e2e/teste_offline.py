@@ -1,10 +1,10 @@
 """
-Teste da PWA no Chrome: instalabilidade (critério oficial do Chrome via DevTools),
-service worker ativo, abertura offline e atalhos do app.
+Teste no Chrome do que o site oferece ao APK: não ser instalável pelo navegador,
+service worker ativo, assetlinks.json, abertura offline e comando pela URL.
 
 Como rodar (na raiz do repositório):
     cd web && npm run build && cd ..
-    python web/e2e/teste_pwa.py
+    python web/e2e/teste_offline.py
 """
 import functools
 import http.server
@@ -79,20 +79,15 @@ with sync_playwright() as p:
     erros = []
     page.on("pageerror", lambda e: erros.append(str(e)))
 
-    print("1. manifesto e instalabilidade")
+    print("1. site não é instalável pelo navegador (o app é o APK)")
     page.goto(URL)
     expect(page.locator(".status-online")).to_be_visible()
+    assert page.locator("link[rel=manifest]").count() == 0
+    assert page.locator(".instalar").count() == 0
+    assert page.request.get(URL + "/manifest.webmanifest").status == 404
     cdp = ctx.new_cdp_session(page)
-    manifesto = cdp.send("Page.getAppManifest")
-    assert manifesto.get("url", "").endswith("/manifest.webmanifest"), manifesto
-    assert not manifesto.get("errors"), manifesto["errors"]
-    dados = json.loads(manifesto["data"])
-    assert dados["short_name"] == "Luna" and dados["display"] == "standalone"
-    assert {i["purpose"] for i in dados["icons"]} == {"any", "maskable"}
-    for icone in dados["icons"]:
-        resposta = page.request.get(URL + icone["src"])
-        assert resposta.ok and resposta.headers["content-type"] == "image/png", icone
-    ok(f"manifesto válido, {len(dados['icons'])} ícones acessíveis")
+    assert not cdp.send("Page.getAppManifest").get("url"), "não deveria haver manifesto"
+    ok("sem manifesto e sem botão Instalar")
 
     print("2. service worker")
     escopo = page.evaluate("navigator.serviceWorker.ready.then(r => r.scope)")
@@ -102,12 +97,14 @@ with sync_playwright() as p:
     assert page.evaluate("!!navigator.serviceWorker.controller"), "SW não controla a página"
     ok(f"ativo e controlando a página (escopo {escopo})")
 
-    print("3. critério de instalação do Chrome")
-    erros_instalacao = cdp.send("Page.getInstallabilityErrors").get("installabilityErrors", [])
-    # o Playwright abre contextos anônimos, onde nada é instalável: isso é do ambiente, não da Luna
-    erros_instalacao = [e for e in erros_instalacao if e["errorId"] != "in-incognito"]
-    assert not erros_instalacao, erros_instalacao
-    ok("Chrome considera a Luna instalável (nenhum erro de instalabilidade)")
+    print("3. vínculo com o app Android")
+    vinculo = page.request.get(URL + "/.well-known/assetlinks.json").json()
+    alvo = vinculo[0]["target"]
+    assert alvo["package_name"] == "io.github.maribrene.luna" and len(alvo["sha256_cert_fingerprints"][0]) == 95
+    page.goto(URL + "/?origem=android")
+    expect(page.locator(".status-online")).to_be_visible()
+    assert "origem=" not in page.url
+    ok("assetlinks.json publicado e ?origem=android some da URL")
 
     print("4. abre sem internet")
     ctx.set_offline(True)
@@ -121,11 +118,11 @@ with sync_playwright() as p:
     expect(page.locator(".status-online")).to_be_visible()
     ok("interface abre offline (do cache) e reconecta quando a rede volta")
 
-    print("5. atalho do ícone")
+    print("5. comando pela URL")
     page.goto(URL + "/?comando=ver%20lembretes")
     expect(page.locator(".linha-voce").last).to_contain_text("ver lembretes")
     assert "comando=" not in page.url
-    ok("atalho executa o comando e limpa a URL")
+    ok("?comando= executa e limpa a URL")
 
     print("6. API nunca é cacheada")
     cacheadas = page.evaluate("""async () => {
@@ -138,4 +135,4 @@ with sync_playwright() as p:
     nav.close()
     servidor.shutdown()
     assert not erros, erros
-    print("\nPWA OK")
+    print("\nOFFLINE OK")

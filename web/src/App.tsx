@@ -6,7 +6,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
 import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
-import { comandoDoAtalho, usarInstalacao } from "./pwa";
+import { comandoDoAtalho } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
 import { calar, escutar, falar, reconhecimentoDisponivel } from "./voz";
@@ -54,8 +54,7 @@ export function App() {
   const pararEscuta = useRef<(() => void) | null>(null);
   const iniciado = useRef(false);
   const temMicrofone = reconhecimentoDisponivel();
-  const instalar = usarInstalacao();
-  const atalho = useRef<string | null>(comandoDoAtalho()); // ex.: atalho "Ver lembretes" do ícone
+  const atalho = useRef<string | null>(comandoDoAtalho()); // ?comando=... na URL
 
   const guardarSessao = (id: string) => {
     sessao.current = id;
@@ -212,11 +211,6 @@ export function App() {
           </div>
         </div>
         <div className="acoes-topo">
-          {instalar && (
-            <button type="button" className="instalar" onClick={() => void instalar()} title="Instalar a Luna como app">
-              Instalar
-            </button>
-          )}
           <button
             type="button"
             className="icone"

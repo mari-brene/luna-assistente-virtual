@@ -1,15 +1,16 @@
 /*
- * Service worker da Luna (PWA).
+ * Service worker da Luna: deixa o site (e o app Android, que abre o site) rápido e funcionando sem internet.
+ * O site em si não é instalável pelo navegador: o app oficial é o APK (pasta android/).
  *
  * - Navegação (abrir o app): rede primeiro; sem rede, a última versão guardada.
  * - Arquivos com hash do Vite (/assets/*): cache primeiro (nunca mudam).
- * - Demais arquivos do próprio site (ícones, manifesto): cache, atualizando em segundo plano.
+ * - Demais arquivos do próprio site (ícones): cache, atualizando em segundo plano.
  * - A API (outro domínio) NUNCA passa por aqui: respostas da Luna são sempre ao vivo.
  *
  * Ao mudar a estratégia, troque VERSAO para descartar os caches antigos.
  */
-const VERSAO = "luna-v1";
-const ESSENCIAIS = ["/", "/manifest.webmanifest", "/favicon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const VERSAO = "luna-v2";
+const ESSENCIAIS = ["/", "/favicon.svg"];
 
 self.addEventListener("install", (evento) => {
   evento.waitUntil(

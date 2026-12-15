@@ -42,7 +42,7 @@ jobs:
       - run: pip install -r ../requirements.txt playwright
       - run: python -m playwright install --with-deps chromium
       - run: python e2e/teste_front.py
-      - run: python e2e/teste_pwa.py
+      - run: python e2e/teste_offline.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
