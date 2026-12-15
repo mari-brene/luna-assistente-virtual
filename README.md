@@ -33,7 +33,7 @@ Os emojis aparecem no terminal, mas são removidos antes da síntese de voz.
 | ⏰ Tempo | "Que horas são?" · "Que dia é hoje?" · "Timer de 10 minutos" · "Me avisa daqui a 5 minutos" · "Iniciar pomodoro" · "Cancelar timer" |
 | 🔎 Web | "Pesquisar receita de bolo" · "Pesquisar lofi no YouTube" · "Quem foi Santos Dumont?" · "O que é fotossíntese?" (resumo da Wikipédia) |
 | 💱 Finanças | "Cotação do dólar e do bitcoin" · "Quanto é 50 dólares em reais?" (USD, EUR, GBP, ARS, JPY, BTC, ETH) |
-| ⛅ Clima | "Clima" (cidade padrão) · "Clima em Recife" · "Vai chover amanhã em Curitiba?" |
+| ⛅ Clima | "Clima em Recife" · "Como está o tempo hoje em Natal?" · "Vai chover amanhã?" (usa a sua localização ou pergunta a cidade) |
 | 📰 Notícias | "Últimas notícias" · "Notícias sobre tecnologia" |
 | 🎧 Música | "Tocar Legião Urbana" (Spotify) · "Tocar Queen no YouTube" |
 | 🌍 Tradução | "Como se diz bom dia em francês?" · "Traduzir para o espanhol" · "Traduzir para o português" (ouve em inglês) |
@@ -74,7 +74,7 @@ uvicorn luna.web.api:app --reload
 |---|---|---|
 | `GET /api/saude` | — | `{"status": "ok"}` |
 | `POST /api/sessoes` | `{"sessao_id"?}` | saudação e o `sessao_id` |
-| `POST /api/comando` | `{"frase", "sessao_id"?}` | resposta da Luna |
+| `POST /api/comando` | `{"frase", "sessao_id"?, "local"?: {"lat", "lon"}}` | resposta da Luna |
 | `GET /api/habilidades` | — | `[{nome, descricao, exemplo}]` disponíveis na web |
 
 ```bash
@@ -118,13 +118,14 @@ npm run dev                   # http://localhost:3000 (com a API rodando)
   - `timer` mostra uma contagem regressiva e avisa por voz e por notificação;
   - os timers podem ser cancelados por voz ou pelo ×.
 - **Conversa por voz:** quando a Luna faz uma pergunta ("Qual é o lembrete?"), o microfone reabre sozinho. Na tradução para o português, ele escuta em inglês.
-- **Estado no navegador:** a sessão (com os lembretes) e a opção de silenciar ficam no `localStorage`.
+- **Estado no navegador:** a sessão (com os lembretes) e a opção de silenciar ficam no `localStorage`. O mudo vale até ser desligado e é conferido **antes de cada frase**: a Luna fala uma frase por vez, então silenciar no meio de uma resposta para na hora, inclusive no Chrome do Android, onde `speechSynthesis.cancel()` nem sempre esvazia a fila.
+- **Clima sem cidade:** a localização do navegador é pedida **só quando a pessoa pergunta do clima**. As coordenadas vão arredondadas (~1 km) para a API e para o wttr.in, ficam guardadas por 6 h e não voltam a ser pedidas se a pessoa negar. Nesse caso, a Luna pergunta a cidade. No desktop, ela usa a `cidade_padrao`.
 - **Ajuda:** o botão `?` lista as habilidades disponíveis na web; tocar num exemplo envia o comando.
 - **Acessibilidade:** a conversa é um `role="log"` com `aria-live`, os botões têm rótulos, a navegação funciona pelo teclado e as animações respeitam `prefers-reduced-motion`.
 
 ### Teste ponta a ponta
 
-`web/e2e/teste_front.py` abre o **build de produção no Chromium** (Playwright) e conversa com o `ServicoLuna` real, com a voz simulada. São 19 cenários: texto, voz, pergunta com o microfone reabrindo, timers, links, ajuda, mudo, recarregar a página, isolamento entre usuários, servidor offline, servidor acordando, IA (com Gemini simulado) e layout no celular.
+`web/e2e/teste_front.py` abre o **build de produção no Chromium** (Playwright) e conversa com o `ServicoLuna` real, com a voz simulada. São 22 cenários: texto, voz, pergunta com o microfone reabrindo, timers, links, ajuda, mudo, recarregar a página, isolamento entre usuários, servidor offline, servidor acordando, IA (com Gemini simulado), mudo no meio da fala, clima com localização permitida e negada, e layout no celular.
 
 ```bash
 cd web && npm run build && cd ..
@@ -204,7 +205,7 @@ A IA recebe uma única ferramenta, `executar_comando(frase)`, e a lista de exemp
 ## Configuração — `config.json`
 
 - `nome` / `palavra_ativacao`: identidade e a palavra que a desperta
-- `cidade_padrao`: usada quando você pergunta só "clima"
+- `cidade_padrao`: usada no **desktop** quando você pergunta só "clima" (na web, a Luna usa a localização do navegador ou pergunta a cidade)
 - `fuso_horario`: fuso da hora e da data faladas (o servidor pode estar em UTC)
 - `pomodoro`: minutos de foco e pausa
 - `programas` / `apelidos_programas`: o que ela consegue abrir, com o comando de cada sistema operacional (`Windows`, `Linux`, `Darwin`)
@@ -296,7 +297,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-São 207 testes, que rodam em menos de 1 segundo, sem internet e sem tocar no sistema:
+São 233 testes, que rodam em menos de 1 segundo, sem internet e sem tocar no sistema:
 
 - as APIs são simuladas e cada teste usa um SQLite temporário, e um PostgREST falso em memória testa o Supabase com os filtros e headers reais;
 - a API é testada de ponta a ponta com o `TestClient`, incluindo validação, CORS e fluxo de sessão;

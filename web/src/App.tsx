@@ -5,6 +5,7 @@ import { Ajuda, Sugestoes } from "./componentes/Ajuda";
 import { Entrada } from "./componentes/Entrada";
 import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
+import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
 import { calar, escutar, falar, reconhecimentoDisponivel } from "./voz";
@@ -64,7 +65,7 @@ export function App() {
   }, []);
 
   const dizer = useCallback(async (falas: Fala[]) => {
-    if (!mudoRef.current) await falar(falas);
+    if (!mudoRef.current) await falar(falas, () => !mudoRef.current);
   }, []);
 
   const timers = usarTimers((timer) => {
@@ -156,7 +157,9 @@ export function App() {
     setPensando(true);
     setAviso(null);
     try {
-      const r = await avisandoDemora(enviarComando(frase, sessao.current));
+      // localização: só é PEDIDA em perguntas de clima; se já foi permitida, vai junto sempre
+      const local = perguntaSobreClima(frase) ? await pedirLocalizacao() : localizacaoGuardada();
+      const r = await avisandoDemora(enviarComando(frase, sessao.current, local));
       guardarSessao(r.sessao_id);
       setStatus("online");
       const links = executarAcoes(r.acoes, {

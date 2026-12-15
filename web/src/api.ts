@@ -1,3 +1,4 @@
+import type { Coordenadas } from "./localizacao";
 import type { Habilidade, RespostaLuna } from "./tipos";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -48,10 +49,14 @@ export function iniciarSessao(sessaoId: string | null): Promise<RespostaLuna> {
   });
 }
 
-export function enviarComando(frase: string, sessaoId: string | null): Promise<RespostaLuna> {
+export function enviarComando(
+  frase: string,
+  sessaoId: string | null,
+  local: Coordenadas | null = null,
+): Promise<RespostaLuna> {
   return requisitar("/api/comando", {
     method: "POST",
-    body: JSON.stringify({ frase, sessao_id: sessaoId }),
+    body: JSON.stringify({ frase, sessao_id: sessaoId, ...(local ? { local } : {}) }),
   });
 }
 

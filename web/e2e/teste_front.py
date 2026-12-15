@@ -57,7 +57,7 @@ BUILD = Path(os.environ.get("LUNA_BUILD", RAIZ / "web" / "dist"))
 SHOTS = Path(__file__).resolve().parent / "capturas"
 SHOTS.mkdir(exist_ok=True)
 servico = ServicoLuna()
-estado = {"api_fora": False, "segurar": False, "presas": [], "chamadas": 0}
+estado = {"api_fora": False, "segurar": False, "presas": [], "chamadas": 0, "ultimo_corpo": {}}
 
 MOCKS = r"""
 window.__falado = [];
@@ -66,7 +66,7 @@ window.__mic = [];
 window.__micAberto = 0;
 window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
 Object.defineProperty(window, "speechSynthesis", { value: {
-  speak(u) { window.__falado.push({ t: u.text, l: u.lang }); setTimeout(() => u.onend && u.onend(), 5); },
+  speak(u) { window.__falado.push({ t: u.text, l: u.lang }); setTimeout(() => u.onend && u.onend(), window.__duracaoFala || 5); },
   cancel() {}, getVoices() { return []; },
 }});
 window.open = (u) => { window.__abertos.push(u); return null; };
@@ -92,7 +92,7 @@ window.SpeechRecognition = window.webkitSpeechRecognition = class {
 
 
 def servir_front(route):
-    caminho = route.request.url.split("luna.test", 1)[1].split("?")[0]
+    caminho = route.request.url.split("luna.test", 1)[1].split("?")[0]  # http:// ou https://
     arquivo = BUILD / (caminho.lstrip("/") or "index.html")
     if not arquivo.is_file():
         arquivo = BUILD / "index.html"
@@ -112,12 +112,16 @@ def api(route):
     if req.method == "OPTIONS":
         return route.fulfill(status=204, headers={**cors, "Access-Control-Allow-Methods": "GET,POST"})
     corpo = json.loads(req.post_data or "{}") if req.method == "POST" else {}
+    if req.method == "POST":
+        estado["ultimo_corpo"] = corpo
     caminho = req.url.split("8000", 1)[1]
     try:
         if caminho == "/api/sessoes":
             dados = servico.iniciar(corpo.get("sessao_id"))
         elif caminho == "/api/comando":
-            dados = servico.comando(corpo.get("frase", ""), corpo.get("sessao_id"))
+            local = corpo.get("local")
+            dados = servico.comando(corpo.get("frase", ""), corpo.get("sessao_id"),
+                                    (local["lat"], local["lon"]) if local else None)
         elif caminho == "/api/habilidades":
             dados = servico.habilidades()
         else:
@@ -335,7 +339,52 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS / "8-ia.png")
     ok("selo ✨ IA só nas respostas da IA; pedido livre virou comando de música")
 
-    print("19. celular")
+    print("19. mudo no meio de uma resposta longa")
+    page.evaluate("window.__duracaoFala = 400")
+    n = page.evaluate("window.__falado.length")
+    page.get_by_label("Mensagem para a Luna").fill("ajuda")
+    page.get_by_label("Mensagem para a Luna").press("Enter")
+    page.wait_for_function(f"window.__falado.length >= {n + 2}")   # já falou 2 frases da lista
+    page.get_by_label("Silenciar a Luna").click()
+    falou_ate_mutar = page.evaluate("window.__falado.length")
+    page.wait_for_timeout(1500)
+    assert page.evaluate("window.__falado.length") <= falou_ate_mutar + 1, "continuou falando depois do mudo"
+    page.get_by_label("Ativar voz da Luna").click()
+    page.evaluate("window.__duracaoFala = 5")
+    ok(f"parou de falar ao silenciar (a lista tinha {len(servico.habilidades()) + 1} frases)")
+
+    print("20. clima com localização permitida")
+    ctx_geo = nav.new_context(locale="pt-BR", geolocation={"latitude": -25.4284, "longitude": -49.2733},
+                              permissions=["geolocation"])
+    ctx_geo.add_init_script(MOCKS)
+    ctx_geo.route("https://luna.test/**", servir_front)  # geolocalização só existe em HTTPS
+    ctx_geo.route("http://localhost:8000/**", api)
+    pg = ctx_geo.new_page()
+    pg.goto("https://luna.test/")
+    expect(pg.locator(".status-online")).to_be_visible()
+    enviar(pg, "que horas são")
+    assert "local" not in estado["ultimo_corpo"], "pediu localização sem a pessoa falar de clima"
+    enviar(pg, "como está o clima?")
+    assert estado["ultimo_corpo"].get("local") == {"lat": -25.43, "lon": -49.27}, estado["ultimo_corpo"]
+    enviar(pg, "que horas são")
+    assert estado["ultimo_corpo"].get("local") == {"lat": -25.43, "lon": -49.27}  # já permitida: vai junto
+    ctx_geo.close()
+    ok("coordenadas (arredondadas) só a partir da 1ª pergunta de clima")
+
+    print("21. clima com localização negada")
+    ctx_neg = nav.new_context(locale="pt-BR")
+    ctx_neg.add_init_script(MOCKS)
+    ctx_neg.route("https://luna.test/**", servir_front)  # geolocalização só existe em HTTPS
+    ctx_neg.route("http://localhost:8000/**", api)
+    pg = ctx_neg.new_page()
+    pg.goto("https://luna.test/")
+    expect(pg.locator(".status-online")).to_be_visible()
+    r = enviar(pg, "vai chover amanhã?")
+    assert "local" not in estado["ultimo_corpo"] and "cidade" in r.lower() and "Joinville" not in r, r
+    ctx_neg.close()
+    ok("sem localização, a Luna pergunta a cidade (nada de Joinville)")
+
+    print("22. celular")
     page.set_viewport_size({"width": 390, "height": 780})
     page.wait_for_timeout(300)
     largura = page.evaluate("document.documentElement.scrollWidth")

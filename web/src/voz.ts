@@ -115,34 +115,46 @@ function escolherVoz(loc: string): SpeechSynthesisVoice | undefined {
 }
 
 /** Fala as falas em sequência. Resolve quando termina (ou na hora, se estiver indisponível). */
-export function falar(falas: Fala[]): Promise<void> {
-  if (!sinteseDisponivel() || falas.length === 0) return Promise.resolve();
-  const sintese = window.speechSynthesis;
-  sintese.cancel();
+// Cada chamada a falar()/calar() ganha um número; uma fala antiga que ainda
+// esteja na fila vê que o número mudou e para.
+let geracao = 0;
+
+/** Fala uma frase e resolve quando termina (com limite de tempo: o Android às vezes não avisa o fim). */
+function falarUma(texto: string, idioma: string): Promise<void> {
   return new Promise((resolver) => {
-    let restantes = falas.length;
-    const terminar = () => {
-      restantes -= 1;
-      if (restantes <= 0) resolver();
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = localidade(idioma);
+    const voz = escolherVoz(u.lang);
+    if (voz) u.voice = voz;
+    u.rate = 1.05;
+    const limite = window.setTimeout(resolver, Math.max(4000, texto.length * 120));
+    const fim = () => {
+      window.clearTimeout(limite);
+      resolver();
     };
-    for (const fala of falas) {
-      const texto = semEmoji(fala.texto);
-      if (!texto) {
-        terminar();
-        continue;
-      }
-      const u = new SpeechSynthesisUtterance(texto);
-      u.lang = localidade(fala.idioma);
-      const voz = escolherVoz(u.lang);
-      if (voz) u.voice = voz;
-      u.rate = 1.05;
-      u.onend = terminar;
-      u.onerror = terminar;
-      sintese.speak(u);
-    }
+    u.onend = fim;
+    u.onerror = fim;
+    window.speechSynthesis.speak(u);
   });
 }
 
+/**
+ * Fala as frases UMA POR VEZ. Antes de cada uma, confere `podeFalar()` (o mudo):
+ * silenciar no meio da resposta interrompe o resto mesmo em navegadores em que
+ * speechSynthesis.cancel() não descarta a fila (Chrome do Android).
+ */
+export async function falar(falas: Fala[], podeFalar: () => boolean = () => true): Promise<void> {
+  if (!sinteseDisponivel() || falas.length === 0) return;
+  const minha = ++geracao;
+  window.speechSynthesis.cancel();
+  for (const fala of falas) {
+    if (minha !== geracao || !podeFalar()) return;
+    const texto = semEmoji(fala.texto);
+    if (texto) await falarUma(texto, fala.idioma);
+  }
+}
+
 export function calar(): void {
+  geracao++;
   if (sinteseDisponivel()) window.speechSynthesis.cancel();
 }
