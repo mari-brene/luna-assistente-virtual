@@ -8,6 +8,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
 import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
+import { type ControleMaosLivres, type EstadoMaosLivres, ligarMaosLivres } from "./maosLivres";
 import { ativarAvisos, reconfirmarAvisos } from "./push";
 import { comandoDoAtalho } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
@@ -15,7 +16,7 @@ import { usarTimers } from "./usarTimers";
 import { calar, escutar, falar, reconhecimentoDisponivel } from "./voz";
 
 type Status = "conectando" | "online" | "offline";
-type Origem = "texto" | "voz";
+type Origem = "texto" | "voz" | "maos-livres";
 
 const CHAVE_SESSAO = "luna:sessao";
 const CHAVE_MUDO = "luna:mudo";
@@ -55,6 +56,8 @@ export function App() {
   const [habilidades, setHabilidades] = useState<Habilidade[]>([]);
   const [acordando, setAcordando] = useState(false);
   const [contaAberta, setContaAberta] = useState(false);
+  const [maosLivres, setMaosLivres] = useState<EstadoMaosLivres | null>(null); // null = desligado
+  const controleMaosLivres = useRef<ControleMaosLivres | null>(null);
   const [conta, setConta] = useState<SessaoConta | null>(() => LOGIN_PELO_LINK ?? contaGuardada());
   const loginPendente = useRef(LOGIN_PELO_LINK); // concluído assim que a Luna conectar
 
@@ -76,7 +79,13 @@ export function App() {
   }, []);
 
   const dizer = useCallback(async (falas: Fala[]) => {
-    if (!mudoRef.current) await falar(falas, () => !mudoRef.current);
+    if (mudoRef.current) return;
+    controleMaosLivres.current?.pausar(); // não ouvir a própria voz
+    try {
+      await falar(falas, () => !mudoRef.current);
+    } finally {
+      controleMaosLivres.current?.retomar();
+    }
   }, []);
 
   const timers = usarTimers((timer) => {
@@ -200,7 +209,36 @@ export function App() {
     pararEscuta.current = parar;
   }
 
+  function alternarMaosLivres() {
+    if (controleMaosLivres.current) {
+      controleMaosLivres.current.parar();
+      controleMaosLivres.current = null;
+      setMaosLivres(null);
+      setParcial("");
+      return;
+    }
+    pararEscuta.current?.();
+    calar();
+    controleMaosLivres.current = ligarMaosLivres({
+      aoComando: (texto) => void enviar(texto, "maos-livres"),
+      aoEstado: setMaosLivres,
+      aoParcial: setParcial,
+      aoErro: (msg) => {
+        setAviso(msg);
+        controleMaosLivres.current = null;
+        setMaosLivres(null);
+      },
+    });
+    if (controleMaosLivres.current) {
+      setMaosLivres("esperando");
+      contar("Modo mãos livres ligado 🎧 É só dizer “Luna” antes do pedido. Ex.: “Luna, que horas são?”");
+    }
+  }
+
+  useEffect(() => () => controleMaosLivres.current?.parar(), []);
+
   function alternarMicrofone() {
+    if (controleMaosLivres.current) alternarMaosLivres(); // microfone normal e mãos livres não dividem o mic
     if (ouvindo) pararEscuta.current?.();
     else ouvir();
   }
@@ -237,6 +275,7 @@ export function App() {
       await dizer(r.falas);
       // se a Luna perguntou algo e a conversa era por voz, já abre o microfone
       if (r.aguardando_resposta && origem === "voz" && temMicrofone) ouvir(r.idioma_escuta ?? "pt-BR");
+      if (r.aguardando_resposta && origem === "maos-livres") controleMaosLivres.current?.atentar();
     } catch (erro) {
       setPensando(false);
       if (erro instanceof ErroApi) {
@@ -261,7 +300,15 @@ export function App() {
             <h1>Luna</h1>
             <p className={`status status-${acordando ? "conectando" : status}`}>
               <span className="ponto" aria-hidden="true" />
-              {acordando ? "acordando…" : ouvindo ? "ouvindo…" : pensando ? "pensando…" : rotuloStatus}
+              {acordando
+                ? "acordando…"
+                : ouvindo || maosLivres === "atenta"
+                  ? "ouvindo…"
+                  : pensando
+                    ? "pensando…"
+                    : maosLivres === "esperando"
+                      ? "diga “Luna…”"
+                      : rotuloStatus}
             </p>
           </div>
         </div>
@@ -275,6 +322,18 @@ export function App() {
               title={conta ? conta.email : "Entrar"}
             >
               👤
+            </button>
+          )}
+          {temMicrofone && (
+            <button
+              type="button"
+              className={`icone${maosLivres ? " ligado" : ""}`}
+              onClick={alternarMaosLivres}
+              aria-pressed={maosLivres !== null}
+              aria-label={maosLivres ? "Desligar modo mãos livres" : "Ligar modo mãos livres"}
+              title="Mãos livres: diga “Luna” antes do pedido"
+            >
+              🎧
             </button>
           )}
           <button

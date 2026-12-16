@@ -26,9 +26,9 @@ interface Reconhecedor {
   stop(): void;
   abort(): void;
 }
-type ConstrutorReconhecedor = new () => Reconhecedor;
+export type ConstrutorReconhecedor = new () => Reconhecedor;
 
-function construtor(): ConstrutorReconhecedor | null {
+export function construtor(): ConstrutorReconhecedor | null {
   const w = window as unknown as {
     SpeechRecognition?: ConstrutorReconhecedor;
     webkitSpeechRecognition?: ConstrutorReconhecedor;
@@ -46,7 +46,7 @@ export interface OpcoesEscuta {
   aoErro: (mensagem: string) => void;
 }
 
-const ERROS: Record<string, string> = {
+export const ERROS: Record<string, string> = {
   "not-allowed": "Sem permissão para usar o microfone. Libere nas configurações do navegador.",
   "service-not-allowed": "O navegador bloqueou o reconhecimento de voz.",
   "audio-capture": "Não encontrei nenhum microfone.",

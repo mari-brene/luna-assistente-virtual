@@ -628,3 +628,23 @@ h1 {
 .icone.logada {
   box-shadow: inset 0 0 0 2px var(--roxo);
 }
+
+/* ---------------------------------------------------------- mãos livres */
+.icone.ligado {
+  background: linear-gradient(135deg, var(--roxo), var(--roxo-forte));
+  box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.6);
+  animation: pulso-maos-livres 2s infinite;
+}
+@keyframes pulso-maos-livres {
+  70% {
+    box-shadow: 0 0 0 10px rgba(124, 58, 237, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(124, 58, 237, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icone.ligado {
+    animation: none;
+  }
+}

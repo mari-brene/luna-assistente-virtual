@@ -384,6 +384,20 @@ with sync_playwright() as p:
     ctx_neg.close()
     ok("sem localização, a Luna pergunta a cidade (nada de Joinville)")
 
+    print("22b. mãos livres")
+    page.goto("http://luna.test/")
+    expect(page.locator(".status-online")).to_be_visible()
+    page.evaluate("window.__mic = ['vou ali comprar pão', 'Luna, que horas são?', 'Luna', 'ver lembretes']")
+    page.get_by_role("button", name="Ligar modo mãos livres").click()
+    expect(page.locator(".linha-voce").last).to_contain_text("que horas são?")
+    expect(page.locator(".linha-voce").last).to_contain_text("ver lembretes", timeout=8000)
+    frases = page.locator(".linha-voce").all_inner_texts()
+    assert not any("comprar pão" in f for f in frases), frases  # sem "Luna", nada é enviado
+    assert not any(f.strip() == "Luna" for f in frases), frases
+    page.get_by_role("button", name="Desligar modo mãos livres").click()
+    expect(page.get_by_role("button", name="Ligar modo mãos livres")).to_be_visible()
+    ok("só responde depois de \"Luna\"; \"Luna\" sozinho deixa atenta para a próxima frase")
+
     print("22. celular")
     page.set_viewport_size({"width": 390, "height": 780})
     page.wait_for_timeout(300)
