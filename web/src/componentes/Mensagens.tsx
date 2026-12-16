@@ -39,7 +39,7 @@ export function Mensagens({ mensagens, pensando, parcial, aoVivo = "" }: Props) 
             )}
             <div className="rodape-balao">
               {m.ia && (
-                <span className="selo-ia" title="Resposta com ajuda da IA (Gemini)">
+                <span className="selo-ia" title="Resposta com ajuda da IA">
                   ✨ IA
                 </span>
               )}

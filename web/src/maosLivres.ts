@@ -5,7 +5,7 @@
 // Enquanto a Luna fala, a escuta pausa (senão ela ouve a si mesma).
 // O Chrome encerra o reconhecimento sozinho de tempos em tempos; aqui ele é religado.
 
-import { construtor, ERROS } from "./voz";
+import { type ConstrutorReconhecedor, construtor, ERROS } from "./voz";
 
 const PALAVRA = /\b(?:luna|lua na|luana|lunna)\b[\s,.!?:;-]*/i;
 const TEMPO_ATENTA_MS = 8000;
@@ -47,11 +47,12 @@ export function extrairComando(transcricao: string): { ativou: boolean; comando:
 }
 
 export function ligarMaosLivres(opcoes: OpcoesMaosLivres): ControleMaosLivres | null {
-  const Construtor = construtor();
-  if (!Construtor) {
+  const disponivel = construtor();
+  if (!disponivel) {
     opcoes.aoErro("O modo mãos livres precisa de reconhecimento de voz (Chrome ou Edge).");
     return null;
   }
+  const Construtor: ConstrutorReconhecedor = disponivel; // fixa o tipo (não nulo) para as funções internas
   let ativo = true;
   let pausado = false;
   let atentaAte = 0;
