@@ -119,8 +119,62 @@ function escolherVoz(loc: string): SpeechSynthesisVoice | undefined {
 // esteja na fila vê que o número mudou e para.
 let geracao = 0;
 
+// ---------------------------------------------------------------- voz neural
+// Áudio MP3 gerado na API (voz natural). Se falhar, cai para a voz do navegador.
+let urlVozNeural: string | null = null;
+let neuralFalhouAte = 0; // depois de uma falha, usa a voz do navegador por um tempo
+let audioAtual: HTMLAudioElement | null = null;
+const PAUSA_APOS_FALHA_MS = 5 * 60_000;
+const LIMITE_DOWNLOAD_MS = 4000;
+
+export function configurarVozNeural(urlBase: string | null): void {
+  urlVozNeural = urlBase;
+  neuralFalhouAte = 0;
+}
+
+export const vozNeuralAtiva = (): boolean => urlVozNeural !== null && Date.now() >= neuralFalhouAte;
+
+/** Toca a frase em voz neural. Resolve true quando termina; false se não deu (aí usa a do navegador). */
+async function falarNeural(texto: string, idioma: string, minha: number): Promise<boolean> {
+  if (!vozNeuralAtiva()) return false;
+  const controle = new AbortController();
+  const relogio = window.setTimeout(() => controle.abort(), LIMITE_DOWNLOAD_MS);
+  let url: string;
+  try {
+    const params = new URLSearchParams({ texto, idioma });
+    const resposta = await fetch(`${urlVozNeural}/api/voz?${params}`, { signal: controle.signal });
+    if (!resposta.ok) throw new Error(`voz ${resposta.status}`);
+    url = URL.createObjectURL(await resposta.blob());
+  } catch {
+    neuralFalhouAte = Date.now() + PAUSA_APOS_FALHA_MS;
+    return false;
+  } finally {
+    window.clearTimeout(relogio);
+  }
+  if (minha !== geracao) {
+    URL.revokeObjectURL(url);
+    return true; // silenciado enquanto baixava: não fala nada
+  }
+  return new Promise((resolver) => {
+    const audio = new Audio(url);
+    audioAtual = audio;
+    let feito = false;
+    const fim = (ok: boolean) => {
+      if (feito) return; // "pause" e "ended" chegam juntos no fim
+      feito = true;
+      if (audioAtual === audio) audioAtual = null;
+      URL.revokeObjectURL(url);
+      resolver(ok);
+    };
+    audio.onended = () => fim(true);
+    audio.onpause = () => fim(true); // calar() pausa: conta como terminado
+    audio.onerror = () => fim(false);
+    audio.play().catch(() => fim(false)); // ex.: autoplay bloqueado antes do primeiro toque
+  });
+}
+
 /** Fala uma frase e resolve quando termina (com limite de tempo: o Android às vezes não avisa o fim). */
-function falarUma(texto: string, idioma: string): Promise<void> {
+function falarSistema(texto: string, idioma: string): Promise<void> {
   return new Promise((resolver) => {
     const u = new SpeechSynthesisUtterance(texto);
     u.lang = localidade(idioma);
@@ -144,17 +198,22 @@ function falarUma(texto: string, idioma: string): Promise<void> {
  * speechSynthesis.cancel() não descarta a fila (Chrome do Android).
  */
 export async function falar(falas: Fala[], podeFalar: () => boolean = () => true): Promise<void> {
-  if (!sinteseDisponivel() || falas.length === 0) return;
+  if ((!sinteseDisponivel() && urlVozNeural === null) || falas.length === 0) return;
   const minha = ++geracao;
-  window.speechSynthesis.cancel();
+  if (sinteseDisponivel()) window.speechSynthesis.cancel();
+  audioAtual?.pause();
   for (const fala of falas) {
     if (minha !== geracao || !podeFalar()) return;
     const texto = semEmoji(fala.texto);
-    if (texto) await falarUma(texto, fala.idioma);
+    if (!texto) continue;
+    if (await falarNeural(texto, fala.idioma, minha)) continue;
+    if (minha !== geracao || !podeFalar()) return;
+    if (sinteseDisponivel()) await falarSistema(texto, fala.idioma);
   }
 }
 
 export function calar(): void {
   geracao++;
+  audioAtual?.pause();
   if (sinteseDisponivel()) window.speechSynthesis.cancel();
 }

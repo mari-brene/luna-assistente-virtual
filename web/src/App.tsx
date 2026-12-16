@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErroApi, entrarNaConta, enviarComando, iniciarSessao, listarHabilidades, quandoPerderConta } from "./api";
+import {
+  ErroApi,
+  URL_API,
+  entrarNaConta,
+  enviarComando,
+  infoVoz,
+  iniciarSessao,
+  listarHabilidades,
+  quandoPerderConta,
+} from "./api";
 import { executarAcoes, notificar } from "./acoes";
 import { Ajuda, Sugestoes } from "./componentes/Ajuda";
 import { Conta } from "./componentes/Conta";
@@ -13,7 +22,7 @@ import { ativarAvisos, reconfirmarAvisos } from "./push";
 import { comandoDoAtalho } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
-import { calar, escutar, falar, reconhecimentoDisponivel } from "./voz";
+import { calar, configurarVozNeural, escutar, falar, reconhecimentoDisponivel } from "./voz";
 
 type Status = "conectando" | "online" | "offline";
 type Origem = "texto" | "voz" | "maos-livres";
@@ -164,6 +173,9 @@ export function App() {
         lista.length > 0 ? lista : [{ id: novoId(), autor: "luna", falas: r.falas, links: [], hora: Date.now() }],
       );
       listarHabilidades().then(setHabilidades).catch(() => setHabilidades([]));
+      infoVoz()
+        .then((v) => configurarVozNeural(v.ligada ? URL_API : null))
+        .catch(() => configurarVozNeural(null));
     } catch {
       setStatus("offline");
     }

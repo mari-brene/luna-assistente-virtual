@@ -18,11 +18,12 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from .. import voz_neural
 from ..armazenamento import ErroArmazenamento
 from .contas import Conta, ContasIndisponiveis, TokenInvalido, VerificadorContas
 from .servico import TAMANHO_MAXIMO_FRASE, FraseInvalida, PushIndisponivel, ServicoLuna
@@ -199,6 +200,25 @@ def criar_app(servico: ServicoLuna | None = None, contas: VerificadorContas | No
             return servico.comando(entrada.frase, entrada.sessao_id, local, usuario(conta))
         except FraseInvalida as erro:
             raise HTTPException(status_code=422, detail=str(erro)) from erro
+
+    # -------------------------------------------------------------- voz
+    @app.get("/api/voz/info", tags=["voz"])
+    def voz_info() -> dict:
+        """Se a voz neural está ligada. Desligada, o front usa a voz do navegador."""
+        return {"ligada": voz_neural.ligada(), "voz": voz_neural.voz_para("pt")}
+
+    @app.get("/api/voz", tags=["voz"], response_class=Response,
+             responses={200: {"content": {"audio/mpeg": {}}}, 503: {"description": "use a voz do navegador"}})
+    async def voz(texto: str = Query(min_length=1, max_length=voz_neural.TAMANHO_MAXIMO),
+                  idioma: str = Query(default="pt", max_length=5)) -> Response:
+        """Fala da Luna em MP3 (voz neural). Respostas iguais vêm do cache."""
+        if not voz_neural.ligada():
+            raise HTTPException(status_code=503, detail="voz neural desligada")
+        try:
+            audio = await voz_neural.sintetizar(texto, idioma)
+        except voz_neural.VozIndisponivel as erro:
+            raise HTTPException(status_code=503, detail=str(erro)) from erro
+        return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
 
     # ------------------------------------------------------------ contas
     @app.get("/api/conta", response_model=ContaSaida, tags=["conta"])

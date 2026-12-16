@@ -57,7 +57,7 @@ BUILD = Path(os.environ.get("LUNA_BUILD", RAIZ / "web" / "dist"))
 SHOTS = Path(__file__).resolve().parent / "capturas"
 SHOTS.mkdir(exist_ok=True)
 servico = ServicoLuna()
-estado = {"api_fora": False, "segurar": False, "presas": [], "chamadas": 0, "ultimo_corpo": {}}
+estado = {"voz_neural": False, "vozes": [], "duracao_voz": 0.3, "voz_fora": False, "api_fora": False, "segurar": False, "presas": [], "chamadas": 0, "ultimo_corpo": {}}
 
 MOCKS = r"""
 window.__falado = [];
@@ -100,6 +100,19 @@ def servir_front(route):
     route.fulfill(status=200, body=arquivo.read_bytes(), content_type=tipo)
 
 
+def wav(segundos: float) -> bytes:
+    """Silêncio em WAV: o Chrome toca e dispara 'ended' no tempo certo."""
+    import io
+    import wave
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * int(8000 * segundos))
+    return buffer.getvalue()
+
+
 def api(route):
     if estado["segurar"] and route.request.method == "POST":
         estado["presas"].append(route)  # simula o servidor dormindo: responde depois
@@ -124,6 +137,14 @@ def api(route):
                                     (local["lat"], local["lon"]) if local else None)
         elif caminho == "/api/habilidades":
             dados = servico.habilidades()
+        elif caminho == "/api/voz/info" and estado["voz_neural"]:
+            dados = {"ligada": True}
+        elif caminho.startswith("/api/voz?") and estado["voz_neural"]:
+            from urllib.parse import parse_qs, urlsplit
+            estado["vozes"].append(parse_qs(urlsplit(req.url).query)["texto"][0])
+            if estado["voz_fora"]:
+                return route.fulfill(status=503, headers=cors, body="{}")
+            return route.fulfill(status=200, headers=cors, content_type="audio/wav", body=wav(estado["duracao_voz"]))
         else:
             return route.fulfill(status=404, headers=cors, body="{}")
     except FraseInvalida as e:
@@ -397,6 +418,49 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Desligar modo mãos livres").click()
     expect(page.get_by_role("button", name="Ligar modo mãos livres")).to_be_visible()
     ok("só responde depois de \"Luna\"; \"Luna\" sozinho deixa atenta para a próxima frase")
+
+    print("22c. voz neural")
+    estado["voz_neural"] = True
+    page.goto("http://luna.test/")
+    expect(page.locator(".status-online")).to_be_visible()
+    if page.get_by_role("button", name="Ativar voz da Luna").count():
+        page.get_by_role("button", name="Ativar voz da Luna").click()
+    page.wait_for_timeout(300)  # infoVoz
+    page.evaluate("window.__falado = []")
+    estado["vozes"].clear()
+    enviar(page, "que horas são")
+    for _ in range(40):
+        if estado["vozes"]:
+            break
+        page.wait_for_timeout(100)
+    assert estado["vozes"] and "h" in estado["vozes"][0], estado["vozes"]  # a hora, ex.: "São 21h14."
+    page.wait_for_timeout(600)
+    assert page.evaluate("window.__falado.length") == 0, "com voz neural, a voz do sistema não fala"
+
+    # silenciar no meio do áudio corta o resto
+    estado["duracao_voz"], estado["vozes"] = 2.5, []
+    page.get_by_label("Mensagem para a Luna").fill("lembrar de regar as plantas")
+    page.get_by_label("Mensagem para a Luna").press("Enter")
+    enviar(page, "lembrar de levar o lixo")
+    estado["vozes"].clear()
+    page.get_by_label("Mensagem para a Luna").fill("ver lembretes")
+    page.get_by_label("Mensagem para a Luna").press("Enter")
+    for _ in range(40):
+        if estado["vozes"]:
+            break
+        page.wait_for_timeout(100)
+    page.get_by_role("button", name="Silenciar a Luna").click()
+    page.wait_for_timeout(3500)
+    assert len(estado["vozes"]) == 1, estado["vozes"]
+    page.get_by_role("button", name="Ativar voz da Luna").click()
+
+    # serviço de voz fora: cai para a voz do navegador
+    estado["voz_fora"], estado["duracao_voz"] = True, 0.3
+    page.evaluate("window.__falado = []")
+    enviar(page, "que horas são")
+    page.wait_for_function("window.__falado.length > 0", timeout=5000)
+    estado["voz_neural"] = estado["voz_fora"] = False
+    ok("voz neural toca o áudio da API, o mudo corta na hora e, sem serviço, usa a voz do navegador")
 
     print("22. celular")
     page.set_viewport_size({"width": 390, "height": 780})

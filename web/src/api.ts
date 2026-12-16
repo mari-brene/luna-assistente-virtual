@@ -93,6 +93,12 @@ export function inscreverPush(sessaoId: string | null, endpoint: string, p256dh:
   });
 }
 
+export const URL_API = BASE;
+
+export function infoVoz(): Promise<{ ligada: boolean }> {
+  return requisitar("/api/voz/info");
+}
+
 export function listarHabilidades(): Promise<Habilidade[]> {
   return requisitar("/api/habilidades");
 }

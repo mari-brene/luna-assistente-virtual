@@ -179,3 +179,21 @@ def test_cors_libera_authorization(monkeypatch):
         "Origin": "https://luna.exemplo.app", "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "authorization,content-type"})
     assert r.status_code == 200 and "authorization" in r.headers["access-control-allow-headers"].lower()
+
+
+def test_voz_neural_pela_api(monkeypatch):
+    from luna import voz_neural
+
+    async def motor(texto, voz):
+        return b"ID3" + texto.encode()
+
+    monkeypatch.setattr(voz_neural, "ligada", lambda: True)
+    monkeypatch.setattr(voz_neural, "_edge", motor)
+    c = TestClient(criar_app(intervalo_avisos=0))
+    assert c.get("/api/voz/info").json()["ligada"] is True
+    r = c.get("/api/voz", params={"texto": "Oi! 🌙", "idioma": "pt"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3Oi!"
+    assert c.get("/api/voz", params={"texto": "x" * 501}).status_code == 422
+
+    monkeypatch.setattr(voz_neural, "ligada", lambda: False)
+    assert c.get("/api/voz", params={"texto": "oi"}).status_code == 503
