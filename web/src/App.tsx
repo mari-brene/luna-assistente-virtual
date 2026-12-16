@@ -18,7 +18,7 @@ import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
 import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
 import { type ControleMaosLivres, type EstadoMaosLivres, ligarMaosLivres } from "./maosLivres";
-import { ativarAvisos, reconfirmarAvisos } from "./push";
+import { ativarAvisos, permissaoAvisos, reconfirmarAvisos } from "./push";
 import { comandoDoAtalho } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
@@ -66,6 +66,7 @@ export function App() {
   const [acordando, setAcordando] = useState(false);
   const [contaAberta, setContaAberta] = useState(false);
   const [aoVivo, setAoVivo] = useState(""); // resposta da IA chegando aos pedaços
+  const [convidarAvisos, setConvidarAvisos] = useState(false); // botão "Ativar notificações"
   const [maosLivres, setMaosLivres] = useState<EstadoMaosLivres | null>(null); // null = desligado
   const controleMaosLivres = useRef<ControleMaosLivres | null>(null);
   const [conta, setConta] = useState<SessaoConta | null>(() => LOGIN_PELO_LINK ?? contaGuardada());
@@ -148,8 +149,22 @@ export function App() {
 
   useEffect(() => quandoPerderConta(() => setConta(null)), []);
 
-  async function ligarAvisos() {
+  /** Lembrete com hora: se ainda não há permissão, mostra o botão (o navegador só pergunta após um toque). */
+  function oferecerAvisos() {
+    const permissao = permissaoAvisos();
+    if (permissao === "granted") void ligarAvisos(false);
+    else if (permissao === "default") setConvidarAvisos(true);
+    else if (permissao === "denied") {
+      setAviso("As notificações estão bloqueadas para a Luna. Libere nas configurações do app/navegador para eu te avisar na hora.");
+    } else {
+      setAviso("Este navegador não recebe notificações com a Luna fechada. Deixe a Luna aberta ou use o app.");
+    }
+  }
+
+  async function ligarAvisos(anunciar = true) {
+    setConvidarAvisos(false);
     const resultado = await ativarAvisos(sessao.current);
+    if (resultado === "ativado" && anunciar) contar("Notificações ativadas 🔔 Te aviso na hora, mesmo com a Luna fechada.");
     if (resultado === "negado") {
       setAviso("As notificações estão bloqueadas. Libere nas configurações para eu te avisar na hora.");
     } else if (resultado === "indisponivel") {
@@ -284,7 +299,7 @@ export function App() {
         adicionarTimer: timers.adicionar,
         cancelarTimers: timers.cancelarTodos,
         encerrar: () => pararEscuta.current?.(),
-        ativarAvisos: () => void ligarAvisos(),
+        ativarAvisos: oferecerAvisos,
       });
       setPensando(false);
       adicionar("luna", r.falas, links, Boolean(r.via_ia) || r.habilidade === "ia.conversa");
@@ -387,6 +402,17 @@ export function App() {
           <span>A Luna está offline. O servidor pode estar acordando.</span>
           <button type="button" onClick={() => void conectar()}>
             Tentar de novo
+          </button>
+        </div>
+      )}
+      {convidarAvisos && (
+        <div className="aviso aviso-info" role="status">
+          <span>🔔 Para eu te avisar na hora do lembrete, ative as notificações.</span>
+          <button type="button" onClick={() => void ligarAvisos()}>
+            Ativar notificações
+          </button>
+          <button type="button" onClick={() => setConvidarAvisos(false)} aria-label="Agora não">
+            ×
           </button>
         </div>
       )}

@@ -235,6 +235,26 @@ with sync_playwright() as p:
     ok("logout volta a ser anônimo e revoga o token")
     outro.close()
 
+    print("6. sem permissão ainda: botão pede no toque")
+    novo = nav.new_context(locale="pt-BR", service_workers="allow")  # permissão "default"
+    novo.add_init_script(PUSH_FALSO)
+    novo.route("http://localhost:8000/**", api)
+    novo.route("https://supa.test/**", supabase_auth)
+    page = novo.new_page()
+    page.goto(URL)
+    expect(page.locator(".status-online")).to_be_visible()
+    enviar("me lembra de alongar daqui a 30 minutos")
+    botao = page.get_by_role("button", name="Ativar notificações")
+    expect(botao).to_be_visible()
+    novo.grant_permissions(["notifications"], origin=URL)
+    n = len(estado["inscricoes"])
+    botao.click()
+    esperar(lambda: len(estado["inscricoes"]) > n)
+    expect(page.locator(".linha-luna .balao").last).to_contain_text("Notificações ativadas")
+    expect(botao).to_have_count(0)
+    ok("o pedido de permissão sai de um toque no botão (exigência dos navegadores)")
+    novo.close()
+
     nav.close()
     srv.shutdown()
     assert not erros, erros

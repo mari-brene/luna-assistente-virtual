@@ -12,6 +12,10 @@ function deBase64Url(texto: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+/** Estado da permissão: "default" = ainda não perguntou (precisa de um toque para perguntar). */
+export const permissaoAvisos = (): NotificationPermission | "indisponivel" =>
+  pushSuportado() ? Notification.permission : "indisponivel";
+
 export const pushSuportado = (): boolean =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
