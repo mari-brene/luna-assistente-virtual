@@ -125,6 +125,11 @@ FALAS: dict[str, list[str]] = {
     # ------------------------------------------------------------- lembretes
     "lembrete_pergunta": ["Qual é o lembrete?", "Fala que eu anoto ✍️"],
     "lembrete_ok": ["Anotado: {texto} ✅", "Salvei no banco: {texto}. Commit feito ✅", "Prontinho! {texto}. Agora não tem desculpa."],
+    "lembrete_agendado": [
+        "Fechado! Te aviso {quando}: {texto} ⏰",
+        "Agendado para {quando}: {texto}. Pode esquecer que eu lembro 😎",
+        "cron configurado: {quando} → {texto} ⏰",
+    ],
     "lembrete_vazio": ["Você não tem lembretes. Vida organizada ou vida no caos?", "Lista vazia! 🎉", "Nenhum lembrete. SELECT * FROM lembretes retornou 0 linhas."],
     "lembrete_lista": ["Você tem {n} lembrete{s}:", "Achei {n} lembrete{s}:"],
     "lembrete_removido": ["Removido: {texto} 🗑️", "DELETE feito: {texto}. Um a menos!"],

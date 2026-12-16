@@ -18,6 +18,12 @@ class Sessao:
     historico: list[tuple[str, str]] = field(default_factory=list)  # (frase, habilidade)
     memoria_ia: list[tuple[str, str]] = field(default_factory=list)  # (papel, texto) da conversa com a IA
     local: tuple[float, float] | None = None  # (lat, lon) do navegador, se o usuário permitiu
+    conta: str | None = None  # "u:<id>" quando a pessoa entrou com a conta (login)
+
+    @property
+    def usuario(self) -> str:
+        """Dono dos dados (lembretes, avisos): a conta, se logada; senão, a própria sessão."""
+        return self.conta or self.id
 
     def registrar(self, frase: str, habilidade: str | None) -> None:
         self.historico.append((frase, habilidade or "-"))

@@ -30,3 +30,8 @@ services:
         sync: false # opcional, modelos :free: openrouter.ai
       - key: XAI_API_KEY
         sync: false # opcional, PAGO: Grok (xAI), último da fila
+      # notificações dos lembretes com hora (gere com: python -m luna.push)
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:brenemariaclara@gmail.com

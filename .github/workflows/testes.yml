@@ -36,6 +36,9 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
+        env:  # login ligado no build de teste, com o Supabase Auth simulado pelo E2E
+          VITE_SUPABASE_URL: https://supa.test
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_teste
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -43,6 +46,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python e2e/teste_front.py
       - run: python e2e/teste_offline.py
+      - run: python e2e/teste_conta_avisos.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

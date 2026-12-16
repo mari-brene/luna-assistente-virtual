@@ -47,6 +47,10 @@ class ExecutorLocal:
         t.start()
         self.timers.append(t)
 
+    def _acao_ativar_avisos(self, segundos: float, texto: str) -> None:
+        """No desktop não há push: o lembrete com hora vira um timer enquanto a Luna estiver aberta."""
+        self._acao_timer(segundos, f"⏰ Lembrete: {texto}")
+
     def _acao_cancelar_timers(self) -> None:
         for t in self.timers:
             t.cancel()

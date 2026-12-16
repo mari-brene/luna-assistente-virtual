@@ -8,17 +8,26 @@ Variáveis de ambiente:
     LUNA_CORS_ORIGINS   origens liberadas, separadas por vírgula
                         (padrão: http://localhost:3000)
     LUNA_DB             caminho do SQLite dos lembretes
+    LUNA_AVISOS_S       intervalo do disparo de lembretes vencidos (padrão 30; 0 desliga)
+    SUPABASE_URL/SUPABASE_SECRET_KEY   banco e login (contas)
+    VAPID_PRIVATE_KEY/VAPID_SUBJECT    notificações push (luna/push.py)
 """
 
+import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from .servico import TAMANHO_MAXIMO_FRASE, FraseInvalida, ServicoLuna
+from ..armazenamento import ErroArmazenamento
+from .contas import Conta, ContasIndisponiveis, TokenInvalido, VerificadorContas
+from .servico import TAMANHO_MAXIMO_FRASE, FraseInvalida, PushIndisponivel, ServicoLuna
+
+log = logging.getLogger("luna.api")
 
 
 # ------------------------------------------------------------------ modelos
@@ -35,6 +44,28 @@ class ComandoEntrada(BaseModel):
     frase: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_FRASE, examples=["clima em Joinville"])
     sessao_id: str | None = Field(default=None, max_length=64)
     local: Coordenadas | None = Field(default=None, description="Localização do navegador (opcional), usada no clima")
+
+
+class ChavesInscricao(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=100)
+
+
+class InscricaoEntrada(BaseModel):
+    """O PushSubscription.toJSON() do navegador, mais a sessão."""
+    sessao_id: str | None = Field(default=None, max_length=64)
+    endpoint: str = Field(min_length=10, max_length=1000)
+    keys: ChavesInscricao
+
+
+class CancelarInscricaoEntrada(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=1000)
+
+
+class ContaSaida(BaseModel):
+    email: str
+    sessao_id: str | None = None
+    lembretes_trazidos: int = 0
 
 
 class FalaSaida(BaseModel):
@@ -83,19 +114,67 @@ class SemHealthCheck(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(SemHealthCheck())
 
 
-def criar_app(servico: ServicoLuna | None = None) -> FastAPI:
+async def _laco_de_avisos(servico: ServicoLuna, intervalo: float) -> None:
+    """Dispara os lembretes vencidos a cada `intervalo` segundos (em thread: o envio é bloqueante)."""
+    while True:
+        try:
+            await asyncio.to_thread(servico.disparar_avisos)
+        except Exception:  # noqa: BLE001 - o laço nunca pode morrer
+            log.exception("falha ao disparar avisos")
+        await asyncio.sleep(intervalo)
+
+
+def criar_app(servico: ServicoLuna | None = None, contas: VerificadorContas | None = None,
+              intervalo_avisos: float | None = None) -> FastAPI:
     servico = servico or ServicoLuna()
+    contas = contas or VerificadorContas()
+    if intervalo_avisos is None:
+        intervalo_avisos = float(os.environ.get("LUNA_AVISOS_S", "30"))
+
+    @asynccontextmanager
+    async def ciclo_de_vida(_app: FastAPI):
+        tarefa = asyncio.create_task(_laco_de_avisos(servico, intervalo_avisos)) if intervalo_avisos > 0 else None
+        yield
+        if tarefa:
+            tarefa.cancel()
+
     app = FastAPI(
         title="Luna API",
-        version="1.0.0",
+        version="1.1.0",
         description="Assistente virtual Luna: envie uma frase e receba falas e ações para o cliente executar.",
+        lifespan=ciclo_de_vida,
     )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_origens_cors(),
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
     )
+
+    @app.exception_handler(ErroArmazenamento)
+    def banco_fora(_requisicao, erro: ErroArmazenamento) -> JSONResponse:
+        log.error("armazenamento: %s", erro)
+        return JSONResponse(status_code=503, content={"detail": "banco indisponível, tente de novo"})
+
+    def conta_opcional(authorization: str | None = Header(default=None)) -> Conta | None:
+        """Sem header: anônimo. Header com token inválido/expirado: 401 (o front renova ou sai)."""
+        if not authorization:
+            return None
+        token = authorization.removeprefix("Bearer ").strip()
+        try:
+            return contas.verificar(token)
+        except TokenInvalido as erro:
+            raise HTTPException(status_code=401, detail=str(erro)) from erro
+        except ContasIndisponiveis as erro:
+            raise HTTPException(status_code=503, detail=str(erro)) from erro
+
+    def conta_obrigatoria(conta: Conta | None = Depends(conta_opcional)) -> Conta:
+        if conta is None:
+            raise HTTPException(status_code=401, detail="faça login")
+        return conta
+
+    def usuario(conta: Conta | None) -> str | None:
+        return conta.usuario if conta else None
 
     @app.get("/", include_in_schema=False)
     def raiz() -> RedirectResponse:
@@ -106,18 +185,51 @@ def criar_app(servico: ServicoLuna | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.post("/api/sessoes", response_model=RespostaSaida, tags=["luna"])
-    def iniciar_sessao(entrada: SessaoEntrada | None = None) -> dict:
+    def iniciar_sessao(entrada: SessaoEntrada | None = None,
+                       conta: Conta | None = Depends(conta_opcional)) -> dict:
         """Cria ou retoma uma sessão e devolve a saudação."""
-        return servico.iniciar(entrada.sessao_id if entrada else None)
+        return servico.iniciar(entrada.sessao_id if entrada else None, usuario(conta))
 
     @app.post("/api/comando", response_model=RespostaSaida, tags=["luna"])
-    def comando(entrada: ComandoEntrada) -> dict:
-        """Processa uma frase. Guarde o `sessao_id` devolvido e envie-o nas próximas chamadas."""
+    def comando(entrada: ComandoEntrada, conta: Conta | None = Depends(conta_opcional)) -> dict:
+        """Processa uma frase. Guarde o `sessao_id` devolvido e envie-o nas próximas chamadas.
+        Com `Authorization: Bearer <token do Supabase>`, os lembretes ficam na conta."""
         try:
             local = (entrada.local.lat, entrada.local.lon) if entrada.local else None
-            return servico.comando(entrada.frase, entrada.sessao_id, local)
+            return servico.comando(entrada.frase, entrada.sessao_id, local, usuario(conta))
         except FraseInvalida as erro:
             raise HTTPException(status_code=422, detail=str(erro)) from erro
+
+    # ------------------------------------------------------------ contas
+    @app.get("/api/conta", response_model=ContaSaida, tags=["conta"])
+    def minha_conta(conta: Conta = Depends(conta_obrigatoria)) -> dict:
+        return {"email": conta.email}
+
+    @app.post("/api/conta/entrar", response_model=ContaSaida, tags=["conta"])
+    def entrar(entrada: SessaoEntrada | None = None, conta: Conta = Depends(conta_obrigatoria)) -> dict:
+        """Chamar logo após o login: traz para a conta os lembretes feitos sem login nesta sessão."""
+        dados = servico.entrar(entrada.sessao_id if entrada else None, conta.usuario)
+        return {"email": conta.email, **dados}
+
+    # -------------------------------------------------------------- push
+    @app.get("/api/push/chave", tags=["notificações"])
+    def chave_push() -> dict:
+        """Chave pública VAPID (applicationServerKey). `null` = notificações desligadas no servidor."""
+        return servico.chave_push()
+
+    @app.post("/api/push/inscrever", tags=["notificações"])
+    def inscrever_push(entrada: InscricaoEntrada, conta: Conta | None = Depends(conta_opcional)) -> dict:
+        try:
+            return servico.inscrever_push(entrada.sessao_id, entrada.endpoint, entrada.keys.p256dh,
+                                          entrada.keys.auth, usuario(conta))
+        except FraseInvalida as erro:
+            raise HTTPException(status_code=422, detail=str(erro)) from erro
+        except PushIndisponivel as erro:
+            raise HTTPException(status_code=503, detail=str(erro)) from erro
+
+    @app.post("/api/push/cancelar", tags=["notificações"])
+    def cancelar_push(entrada: CancelarInscricaoEntrada) -> dict:
+        return servico.cancelar_push(entrada.endpoint)
 
     @app.get("/api/habilidades", response_model=list[HabilidadeSaida], tags=["luna"])
     def habilidades() -> list[dict]:

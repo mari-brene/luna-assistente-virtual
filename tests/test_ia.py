@@ -272,7 +272,7 @@ def test_envia_a_ferramenta_e_os_exemplos_da_plataforma(luna_ia, gemini):
 def test_ia_transforma_pedido_livre_em_comando(luna_ia, gemini):
     gemini(chama("lembrar de comprar pão depois do almoço"))
     sessao = Sessao("s" * 20)
-    r = luna_ia.processar("lembra de comprar pão depois do almoço, por favor", sessao)
+    r = luna_ia.processar("não me deixa esquecer de comprar pão depois do almoço, por favor", sessao)
     assert r.habilidade == "lembretes.criar" and r.via_ia is True
     assert "comprar pão depois do almoço" in luna_ia.processar("ver lembretes", sessao).texto
 

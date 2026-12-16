@@ -1,3 +1,4 @@
+import { tokenAtual } from "./conta";
 import type { Coordenadas } from "./localizacao";
 import type { Habilidade, RespostaLuna } from "./tipos";
 
@@ -14,15 +15,32 @@ export class ErroApi extends Error {
   }
 }
 
-async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
+/** Chamado quando a conta deixa de valer (token recusado mesmo depois de renovar). */
+let aoPerderConta: () => void = () => undefined;
+export const quandoPerderConta = (funcao: () => void) => {
+  aoPerderConta = funcao;
+};
+
+async function requisitar<T>(caminho: string, init?: RequestInit, tentativa = 0): Promise<T> {
   const controle = new AbortController();
   const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
   try {
+    const token = await tokenAtual(tentativa > 0);
     const resposta = await fetch(`${BASE}${caminho}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init?.headers,
+      },
       signal: controle.signal,
     });
+    if (resposta.status === 401 && token) {
+      clearTimeout(relogio);
+      if (tentativa === 0) return requisitar<T>(caminho, init, 1); // renova o token e tenta de novo
+      aoPerderConta();
+      throw new ErroApi("Sua sessão expirou. Entre de novo na sua conta.", 401);
+    }
     if (!resposta.ok) {
       let detalhe = `Erro ${resposta.status}`;
       try {
@@ -57,6 +75,21 @@ export function enviarComando(
   return requisitar("/api/comando", {
     method: "POST",
     body: JSON.stringify({ frase, sessao_id: sessaoId, ...(local ? { local } : {}) }),
+  });
+}
+
+export function entrarNaConta(sessaoId: string | null): Promise<{ email: string; lembretes_trazidos: number }> {
+  return requisitar("/api/conta/entrar", { method: "POST", body: JSON.stringify({ sessao_id: sessaoId }) });
+}
+
+export function chavePush(): Promise<{ chave: string | null }> {
+  return requisitar("/api/push/chave");
+}
+
+export function inscreverPush(sessaoId: string | null, endpoint: string, p256dh: string, auth: string): Promise<unknown> {
+  return requisitar("/api/push/inscrever", {
+    method: "POST",
+    body: JSON.stringify({ sessao_id: sessaoId, endpoint, keys: { p256dh, auth } }),
   });
 }
 

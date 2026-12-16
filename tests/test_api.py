@@ -90,3 +90,92 @@ def test_comando_aceita_localizacao(cliente):
 @pytest.mark.parametrize("local", [{"lat": 95, "lon": 0}, {"lat": 0}, {"lat": "x", "lon": 1}])
 def test_localizacao_invalida_devolve_422(cliente, local):
     assert cliente.post("/api/comando", json={"frase": "clima", "local": local}).status_code == 422
+
+
+# ------------------------------------------------------------ contas e push
+class AuthFalso:
+    """GET /auth/v1/user do Supabase: token 'bom' é da Ana; o resto é inválido."""
+
+    def __init__(self):
+        self.chamadas = 0
+
+    def __call__(self, url, headers=None, timeout=None):
+        self.chamadas += 1
+        assert url.endswith("/auth/v1/user") and headers["apikey"] == "sb_secret_x" and timeout
+        ok = headers["Authorization"] == "Bearer bom"
+        corpo = {"id": "1111-ana", "email": "ana@exemplo.com"} if ok else {"msg": "invalid JWT"}
+        return type("R", (), {"status_code": 200 if ok else 401, "json": lambda self: corpo})()
+
+
+@pytest.fixture
+def cliente_contas(monkeypatch):
+    from luna.web.contas import VerificadorContas
+    auth = AuthFalso()
+    monkeypatch.setattr("requests.get", auth)
+    app = criar_app(contas=VerificadorContas("https://p.supabase.co", "sb_secret_x"), intervalo_avisos=0)
+    c = TestClient(app)
+    c.auth = auth
+    return c
+
+
+def test_comando_anonimo_continua_funcionando(cliente_contas):
+    assert cliente_contas.post("/api/comando", json={"frase": "que horas são"}).status_code == 200
+
+
+def test_token_invalido_da_401(cliente_contas):
+    r = cliente_contas.post("/api/comando", json={"frase": "oi"}, headers={"Authorization": "Bearer ruim"})
+    assert r.status_code == 401
+    assert cliente_contas.get("/api/conta").status_code == 401
+
+
+def test_login_traz_lembretes_da_sessao_anonima(cliente_contas):
+    bom = {"Authorization": "Bearer bom"}
+    sid = cliente_contas.post("/api/sessoes").json()["sessao_id"]
+    cliente_contas.post("/api/comando", json={"frase": "lembrar de comprar pão", "sessao_id": sid})
+
+    r = cliente_contas.post("/api/conta/entrar", json={"sessao_id": sid}, headers=bom)
+    assert r.json() == {"email": "ana@exemplo.com", "sessao_id": sid, "lembretes_trazidos": 1}
+    assert cliente_contas.get("/api/conta", headers=bom).json()["email"] == "ana@exemplo.com"
+
+    # em outro aparelho (outra sessão), logada: vê o mesmo lembrete
+    outro = cliente_contas.post("/api/sessoes", headers=bom).json()["sessao_id"]
+    falas = cliente_contas.post("/api/comando", json={"frase": "ver lembretes", "sessao_id": outro},
+                                headers=bom).json()["falas"]
+    assert any("comprar pão" in f["texto"] for f in falas)
+    # sem login, a sessão anônima já não tem o lembrete
+    falas = cliente_contas.post("/api/comando", json={"frase": "ver lembretes", "sessao_id": sid}).json()["falas"]
+    assert not any("comprar pão" in f["texto"] for f in falas)
+    assert cliente_contas.auth.chamadas == 1  # token verificado uma vez e guardado em cache
+
+
+def test_push_desligado_sem_chave(cliente_contas, monkeypatch):
+    monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
+    assert cliente_contas.get("/api/push/chave").json() == {"chave": None}
+    r = cliente_contas.post("/api/push/inscrever", json={
+        "endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": {"p256dh": "B" * 87, "auth": "a" * 22}})
+    assert r.status_code == 503
+
+
+def test_push_inscrever_e_cancelar(cliente_contas, monkeypatch):
+    from luna import push
+    from luna.armazenamento import repositorio_inscricoes
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", push.gerar_chave_privada())
+    assert len(push.de_b64url(cliente_contas.get("/api/push/chave").json()["chave"])) == 65
+    sid = cliente_contas.post("/api/sessoes").json()["sessao_id"]
+    corpo = {"sessao_id": sid, "endpoint": "https://fcm.googleapis.com/fcm/send/x",
+             "keys": {"p256dh": "B" * 87, "auth": "a" * 22}}
+    assert cliente_contas.post("/api/push/inscrever", json=corpo).json() == {"ok": True}
+    assert repositorio_inscricoes().listar(sid)[0].endpoint == corpo["endpoint"]
+
+    corpo["endpoint"] = "https://evil.com/x"
+    assert cliente_contas.post("/api/push/inscrever", json=corpo).status_code == 422
+    cliente_contas.post("/api/push/cancelar", json={"endpoint": "https://fcm.googleapis.com/fcm/send/x"})
+    assert repositorio_inscricoes().listar(sid) == []
+
+
+def test_cors_libera_authorization(monkeypatch):
+    monkeypatch.setenv("LUNA_CORS_ORIGINS", "https://luna.exemplo.app")
+    r = TestClient(criar_app(intervalo_avisos=0)).options("/api/comando", headers={
+        "Origin": "https://luna.exemplo.app", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type"})
+    assert r.status_code == 200 and "authorization" in r.headers["access-control-allow-headers"].lower()

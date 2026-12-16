@@ -440,7 +440,8 @@ h1 {
 }
 
 /* ------------------------------------------------------------------- ajuda */
-.ajuda {
+.ajuda,
+.conta {
   width: min(520px, calc(100vw - 32px));
   max-height: min(640px, calc(100dvh - 48px));
   padding: 0;
@@ -450,11 +451,13 @@ h1 {
   color: var(--texto);
   box-shadow: var(--sombra);
 }
-.ajuda::backdrop {
+.ajuda::backdrop,
+.conta::backdrop {
   background: rgba(5, 6, 15, 0.7);
   backdrop-filter: blur(3px);
 }
-.ajuda header {
+.ajuda header,
+.conta header {
   position: sticky;
   top: 0;
   display: flex;
@@ -464,11 +467,13 @@ h1 {
   background: var(--fundo-2);
   border-bottom: 1px solid var(--borda);
 }
-.ajuda h2 {
+.ajuda h2,
+.conta h2 {
   margin: 0;
   font-size: 1.05rem;
 }
-.ajuda header button {
+.ajuda header button,
+.conta header button {
   width: 32px;
   height: 32px;
   border: none;
@@ -557,4 +562,69 @@ h1 {
   .balao {
     max-width: 85%;
   }
+}
+
+/* ------------------------------------------------------------------ conta */
+.conta-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 20px 20px;
+}
+.conta-corpo p {
+  margin: 0 0 6px;
+  color: var(--texto-2, #c9c6e8);
+  line-height: 1.5;
+}
+.conta-corpo label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.conta-corpo input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+}
+.conta-corpo input:focus-visible {
+  outline: 2px solid var(--roxo);
+  outline-offset: 1px;
+}
+.botao-principal,
+.botao-secundario {
+  height: 44px;
+  border-radius: 12px;
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.botao-principal {
+  background: linear-gradient(135deg, var(--roxo), var(--roxo-forte));
+  color: #fff;
+}
+.botao-principal:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.botao-secundario {
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+}
+.botao-link {
+  background: none;
+  border: none;
+  color: var(--roxo);
+  font: inherit;
+  cursor: pointer;
+}
+.conta-erro {
+  margin: 0 20px 18px;
+  color: #fca5a5;
+}
+.icone.logada {
+  box-shadow: inset 0 0 0 2px var(--roxo);
 }

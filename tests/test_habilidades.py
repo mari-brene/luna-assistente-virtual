@@ -317,3 +317,17 @@ def test_localizacao_sem_nome_de_area(luna_web, sessao, api_falsa):
     api_falsa({"wttr.in": _clima(28, 10)})  # resposta sem nearest_area
     sessao.local = (-25.43, -49.27)
     assert "perto de você" in luna_web.processar("clima", sessao).texto
+
+
+def test_lembrete_com_hora_agenda_e_pede_avisos(luna, sessao):
+    r = luna.processar("me lembra de pagar o boleto daqui a 2 horas", sessao)
+    assert r.habilidade == "lembretes.criar" and "pagar o boleto" in r.texto and "hoje" in r.texto or "amanhã" in r.texto
+    acao = next(a for a in r.acoes if a.tipo == "ativar_avisos")
+    assert 7100 <= acao.dados["segundos"] <= 7200 and acao.dados["texto"] == "pagar o boleto"
+    r = luna.processar("ver lembretes", sessao)
+    assert "pagar o boleto (⏰" in r.texto
+
+
+def test_lembrete_sem_hora_nao_pede_avisos(luna, sessao):
+    r = luna.processar("me lembra de comprar pão", sessao)
+    assert "comprar pão" in r.texto and not r.acoes

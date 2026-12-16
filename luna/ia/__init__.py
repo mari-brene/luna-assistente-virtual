@@ -190,7 +190,7 @@ class Conversa:
         raise ultimo_erro
 
     def responder(self, frase: str, sessao, exemplos: list[str] | None = None) -> ResultadoIA:
-        if not self.limitador.permitir(sessao.id):
+        if not self.limitador.permitir(sessao.usuario):
             return ResultadoIA(fala="ia_limite")
         conversa = [*sessao.memoria_ia, ("user", frase)]
         try:

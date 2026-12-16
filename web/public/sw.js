@@ -9,7 +9,7 @@
  *
  * Ao mudar a estratégia, troque VERSAO para descartar os caches antigos.
  */
-const VERSAO = "luna-v2";
+const VERSAO = "luna-v3";
 const ESSENCIAIS = ["/", "/favicon.svg"];
 
 self.addEventListener("install", (evento) => {
@@ -61,6 +61,40 @@ async function cacheAtualizando(requisicao) {
     .catch(() => guardada);
   return guardada || buscando;
 }
+
+// ---------------------------------------------------------------- notificações
+self.addEventListener("push", (evento) => {
+  let dados = {};
+  try {
+    dados = evento.data ? evento.data.json() : {};
+  } catch {
+    dados = { corpo: evento.data ? evento.data.text() : "" };
+  }
+  evento.waitUntil(
+    self.registration.showNotification(dados.titulo || "Luna 🌙", {
+      body: dados.corpo || "Você tem um lembrete.",
+      icon: "/apple-touch-icon.png",
+      badge: "/favicon.svg",
+      tag: dados.tag,
+      renotify: Boolean(dados.tag),
+      requireInteraction: true,
+      vibrate: [200, 100, 200],
+      data: { url: dados.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (evento) => {
+  evento.notification.close();
+  const destino = new URL(evento.notification.data?.url || "/", self.location.origin).href;
+  evento.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((janelas) => {
+      const aberta = janelas.find((j) => j.url.startsWith(self.location.origin));
+      if (aberta) return aberta.focus().then(() => aberta.navigate(destino));
+      return self.clients.openWindow(destino);
+    }),
+  );
+});
 
 self.addEventListener("fetch", (evento) => {
   const { request } = evento;

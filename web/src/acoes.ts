@@ -6,6 +6,7 @@ export interface Executor {
   adicionarTimer: (timer: TimerAtivo) => void;
   cancelarTimers: () => void;
   encerrar: () => void;
+  ativarAvisos: () => void;
 }
 
 const rotuloDaUrl = (url: string): string => {
@@ -59,6 +60,9 @@ export function executarAcoes(acoes: Acao[], executor: Executor): Link[] {
       case "encerrar":
         executor.encerrar();
         break;
+      case "ativar_avisos":
+        executor.ativarAvisos(); // lembrete com hora: notificação push (não um timer local)
+        break;
       default:
         // ações de desktop (abrir_programa, desligar...) não existem na web
         console.warn("Ação ignorada no navegador:", acao.tipo);
@@ -74,7 +78,11 @@ export function pedirPermissaoNotificacao(): void {
 }
 
 export function notificar(texto: string): void {
-  if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-    new Notification("Luna 🌙", { body: texto, icon: "/favicon.svg" });
-  }
+  if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
+  // no Android (e no APK) `new Notification` não existe: só pelo service worker
+  const opcoes = { body: texto, icon: "/apple-touch-icon.png", tag: "timer" };
+  navigator.serviceWorker?.getRegistration().then((registro) => {
+    if (registro) void registro.showNotification("Luna 🌙", opcoes);
+    else new Notification("Luna 🌙", opcoes);
+  }).catch(() => undefined);
 }

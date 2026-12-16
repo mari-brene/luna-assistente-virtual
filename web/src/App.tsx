@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErroApi, enviarComando, iniciarSessao, listarHabilidades } from "./api";
+import { ErroApi, entrarNaConta, enviarComando, iniciarSessao, listarHabilidades, quandoPerderConta } from "./api";
 import { executarAcoes, notificar } from "./acoes";
 import { Ajuda, Sugestoes } from "./componentes/Ajuda";
+import { Conta } from "./componentes/Conta";
+import { atualizarEmail, contaDoLink, contaGuardada, loginDisponivel, sair, type SessaoConta } from "./conta";
 import { Entrada } from "./componentes/Entrada";
 import { Mensagens } from "./componentes/Mensagens";
 import { Timers } from "./componentes/Timers";
 import { localizacaoGuardada, pedirLocalizacao, perguntaSobreClima } from "./localizacao";
+import { ativarAvisos, reconfirmarAvisos } from "./push";
 import { comandoDoAtalho } from "./pwa";
 import type { Fala, Habilidade, Link, Mensagem } from "./tipos";
 import { usarTimers } from "./usarTimers";
@@ -34,6 +37,9 @@ const gravar = (chave: string, valor: string) => {
   }
 };
 
+// login pelo link do e-mail: o Supabase volta com os tokens no #fragmento (lido uma vez, ao carregar)
+const LOGIN_PELO_LINK = contaDoLink();
+
 let contador = 0;
 const novoId = () => `${Date.now()}-${contador++}`;
 
@@ -48,6 +54,9 @@ export function App() {
   const [ajudaAberta, setAjudaAberta] = useState(false);
   const [habilidades, setHabilidades] = useState<Habilidade[]>([]);
   const [acordando, setAcordando] = useState(false);
+  const [contaAberta, setContaAberta] = useState(false);
+  const [conta, setConta] = useState<SessaoConta | null>(() => LOGIN_PELO_LINK ?? contaGuardada());
+  const loginPendente = useRef(LOGIN_PELO_LINK); // concluído assim que a Luna conectar
 
   const sessao = useRef<string | null>(ler(CHAVE_SESSAO));
   const mudoRef = useRef(mudo);
@@ -88,6 +97,47 @@ export function App() {
     }
   }, []);
 
+  // ------------------------------------------------------------ conta
+  const contar = useCallback((texto: string) => adicionar("luna", [{ texto, idioma: "pt" }]), [adicionar]);
+
+  const concluirLogin = useCallback(
+    async (nova: SessaoConta) => {
+      setConta(nova);
+      setContaAberta(false);
+      try {
+        const r = await entrarNaConta(sessao.current);
+        atualizarEmail(r.email);
+        setConta(contaGuardada());
+        const trazidos = r.lembretes_trazidos
+          ? ` Trouxe ${r.lembretes_trazidos} lembrete${r.lembretes_trazidos > 1 ? "s" : ""} para a sua conta.`
+          : "";
+        contar(`Pronto, você entrou como ${r.email}! ✨${trazidos}`);
+        void reconfirmarAvisos(sessao.current);
+      } catch (erro) {
+        setAviso(erro instanceof ErroApi ? erro.message : "Não consegui concluir o login.");
+      }
+    },
+    [contar],
+  );
+
+  async function sairDaConta() {
+    await sair();
+    setConta(null);
+    setContaAberta(false);
+    contar("Você saiu da conta. Seus lembretes continuam guardados nela 👋");
+  }
+
+  useEffect(() => quandoPerderConta(() => setConta(null)), []);
+
+  async function ligarAvisos() {
+    const resultado = await ativarAvisos(sessao.current);
+    if (resultado === "negado") {
+      setAviso("As notificações estão bloqueadas. Libere nas configurações para eu te avisar na hora.");
+    } else if (resultado === "indisponivel") {
+      setAviso("Este navegador não recebe notificações com a Luna fechada. Deixe a Luna aberta ou use o app.");
+    }
+  }
+
   // ------------------------------------------------------------ conexão
   const conectar = useCallback(async () => {
     setStatus("conectando");
@@ -96,6 +146,10 @@ export function App() {
       const r = await avisandoDemora(iniciarSessao(sessao.current));
       guardarSessao(r.sessao_id);
       setStatus("online");
+      if (loginPendente.current) {
+        void concluirLogin(loginPendente.current);
+        loginPendente.current = null;
+      }
       // saúda só quando a conversa está vazia (reconectar não repete a saudação)
       setMensagens((lista) =>
         lista.length > 0 ? lista : [{ id: novoId(), autor: "luna", falas: r.falas, links: [], hora: Date.now() }],
@@ -104,7 +158,7 @@ export function App() {
     } catch {
       setStatus("offline");
     }
-  }, [avisandoDemora]);
+  }, [avisandoDemora, concluirLogin]);
 
   useEffect(() => {
     if (iniciado.current) return; // StrictMode monta duas vezes em dev
@@ -176,6 +230,7 @@ export function App() {
         adicionarTimer: timers.adicionar,
         cancelarTimers: timers.cancelarTodos,
         encerrar: () => pararEscuta.current?.(),
+        ativarAvisos: () => void ligarAvisos(),
       });
       setPensando(false);
       adicionar("luna", r.falas, links, Boolean(r.via_ia) || r.habilidade === "ia.conversa");
@@ -211,6 +266,17 @@ export function App() {
           </div>
         </div>
         <div className="acoes-topo">
+          {loginDisponivel() && (
+            <button
+              type="button"
+              className={`icone${conta ? " logada" : ""}`}
+              onClick={() => setContaAberta(true)}
+              aria-label={conta ? `Conta: ${conta.email}` : "Entrar na conta"}
+              title={conta ? conta.email : "Entrar"}
+            >
+              👤
+            </button>
+          )}
           <button
             type="button"
             className="icone"
@@ -274,6 +340,13 @@ export function App() {
         {!temMicrofone && <p className="dica">Para falar com a Luna, use o Chrome ou o Edge.</p>}
       </footer>
 
+      <Conta
+        aberta={contaAberta}
+        conta={conta}
+        aoEntrar={(nova) => void concluirLogin(nova)}
+        aoSair={() => void sairDaConta()}
+        aoFechar={() => setContaAberta(false)}
+      />
       <Ajuda
         aberta={ajudaAberta}
         habilidades={habilidades}
