@@ -52,7 +52,8 @@ class Luna:
             ctx.dizer("boas_vindas_web" if self.plataforma == "web" else "boas_vindas_texto")
         return ctx.resposta
 
-    def processar(self, frase: str, sessao: Sessao) -> Resposta:
+    def processar(self, frase: str, sessao: Sessao, ao_pedaco=None) -> Resposta:
+        """ao_pedaco(texto): recebe a resposta da IA aos pedaços, enquanto ela escreve (streaming)."""
         frase = frase.strip()
         if sessao.pendente:
             return self._continuar(frase, sessao)
@@ -60,7 +61,7 @@ class Luna:
         hab, args, comando = encontrar(frase, plataforma=self.plataforma)
         ctx = self._contexto(sessao, comando)
         if not hab:
-            self._sem_comando(ctx, frase)
+            self._sem_comando(ctx, frase, ao_pedaco)
             sessao.registrar(frase, ctx.resposta.habilidade)
             return ctx.resposta
 
@@ -85,13 +86,13 @@ class Luna:
         if self.ia is not None and not resposta.aguardando_resposta:
             self.ia.lembrar(sessao, frase, resposta.texto)
 
-    def _sem_comando(self, ctx: Contexto, frase: str) -> None:
+    def _sem_comando(self, ctx: Contexto, frase: str, ao_pedaco=None) -> None:
         """Nenhuma habilidade reconheceu a frase: a IA conversa ou traduz para um comando."""
         if self.ia is None:
             ctx.dizer("nao_entendi")
             return
         exemplos = [h.exemplo for h in disponiveis(self.plataforma) if h.exemplo]
-        resultado = self.ia.responder(frase, ctx.sessao, exemplos=exemplos)
+        resultado = self.ia.responder(frase, ctx.sessao, exemplos=exemplos, ao_pedaco=ao_pedaco)
 
         if resultado.comando:
             hab, args, comando = encontrar(resultado.comando, plataforma=self.plataforma)

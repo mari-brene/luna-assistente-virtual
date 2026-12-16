@@ -40,8 +40,16 @@ class _RespostaGemini:
     def json(self):
         return self._dados
 
+    def iter_lines(self, decode_unicode=False):  # modo streaming (SSE): uma parte por evento
+        import json as _json
+        for parte in self._dados["candidates"][0]["content"]["parts"]:
+            yield "data: " + _json.dumps({"candidates": [{"content": {"parts": [parte]}}]})
 
-def _gemini_falso(url, json=None, headers=None, timeout=None):
+    def close(self):
+        pass
+
+
+def _gemini_falso(url, json=None, headers=None, timeout=None, stream=False):
     """Gemini simulado: pede música -> chama a ferramenta; o resto -> conversa."""
     frase = json["contents"][-1]["parts"][0]["text"].lower()
     if "freddie mercury" in frase:
@@ -57,7 +65,7 @@ BUILD = Path(os.environ.get("LUNA_BUILD", RAIZ / "web" / "dist"))
 SHOTS = Path(__file__).resolve().parent / "capturas"
 SHOTS.mkdir(exist_ok=True)
 servico = ServicoLuna()
-estado = {"voz_neural": False, "vozes": [], "duracao_voz": 0.3, "voz_fora": False, "api_fora": False, "segurar": False, "presas": [], "chamadas": 0, "ultimo_corpo": {}}
+estado = {"stream": False, "voz_neural": False, "vozes": [], "duracao_voz": 0.3, "voz_fora": False, "api_fora": False, "segurar": False, "presas": [], "chamadas": 0, "ultimo_corpo": {}}
 
 MOCKS = r"""
 window.__falado = [];
@@ -135,6 +143,11 @@ def api(route):
             local = corpo.get("local")
             dados = servico.comando(corpo.get("frase", ""), corpo.get("sessao_id"),
                                     (local["lat"], local["lon"]) if local else None)
+        elif caminho == "/api/comando/stream" and estado["stream"]:
+            partes = servico.comando_em_partes(corpo.get("frase", ""), corpo.get("sessao_id"))
+            corpo_ndjson = "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in partes)
+            estado["streams"] = estado.get("streams", 0) + 1
+            return route.fulfill(status=200, headers=cors, content_type="application/x-ndjson", body=corpo_ndjson)
         elif caminho == "/api/habilidades":
             dados = servico.habilidades()
         elif caminho == "/api/voz/info" and estado["voz_neural"]:
@@ -461,6 +474,18 @@ with sync_playwright() as p:
     page.wait_for_function("window.__falado.length > 0", timeout=5000)
     estado["voz_neural"] = estado["voz_fora"] = False
     ok("voz neural toca o áudio da API, o mudo corta na hora e, sem serviço, usa a voz do navegador")
+
+    print("22d. streaming da IA")
+    estado["stream"] = True
+    page.goto("http://luna.test/")
+    expect(page.locator(".status-online")).to_be_visible()
+    r = enviar(page, "me conta uma curiosidade sobre polvos")
+    assert estado.get("streams", 0) >= 1, "front deve usar /api/comando/stream"
+    expect(ultima_luna(page)).to_contain_text("✨ IA")
+    expect(page.locator(".balao-ao-vivo")).to_have_count(0)  # bolha temporária some no fim
+    assert "rodando localmente" in r or len(r) > 5, r
+    estado["stream"] = False
+    ok("resposta chega por /api/comando/stream e a bolha ao vivo vira a mensagem final")
 
     print("22. celular")
     page.set_viewport_size({"width": 390, "height": 780})

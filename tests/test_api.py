@@ -1,5 +1,7 @@
 """Testes HTTP da API. Pulados se FastAPI/httpx não estiverem instalados (rodam na CI)."""
 
+import json
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -197,3 +199,11 @@ def test_voz_neural_pela_api(monkeypatch):
 
     monkeypatch.setattr(voz_neural, "ligada", lambda: False)
     assert c.get("/api/voz", params={"texto": "oi"}).status_code == 503
+
+
+def test_comando_em_streaming_ndjson(cliente):
+    r = cliente.post("/api/comando/stream", json={"frase": "que horas são"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    linhas = [json.loads(l) for l in r.text.splitlines() if l.strip()]
+    assert linhas[-1]["tipo"] == "resposta" and linhas[-1]["habilidade"] == "tempo.hora"
+    assert cliente.post("/api/comando/stream", json={"frase": " "}).status_code == 422

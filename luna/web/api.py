@@ -14,13 +14,15 @@ Variáveis de ambiente:
 """
 
 import asyncio
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import voz_neural
@@ -200,6 +202,20 @@ def criar_app(servico: ServicoLuna | None = None, contas: VerificadorContas | No
             return servico.comando(entrada.frase, entrada.sessao_id, local, usuario(conta))
         except FraseInvalida as erro:
             raise HTTPException(status_code=422, detail=str(erro)) from erro
+
+    @app.post("/api/comando/stream", tags=["luna"], response_class=StreamingResponse,
+              responses={200: {"content": {"application/x-ndjson": {}}}})
+    def comando_stream(entrada: ComandoEntrada, conta: Conta | None = Depends(conta_opcional)) -> StreamingResponse:
+        """Como /api/comando, mas em NDJSON: linhas `{"tipo":"pedaco","texto":...}` enquanto a IA
+        escreve e uma última `{"tipo":"resposta", ...}` (mesmo formato de /api/comando)."""
+        try:
+            local = (entrada.local.lat, entrada.local.lon) if entrada.local else None
+            partes = servico.comando_em_partes(entrada.frase, entrada.sessao_id, local, usuario(conta))
+        except FraseInvalida as erro:
+            raise HTTPException(status_code=422, detail=str(erro)) from erro
+        linhas = (json.dumps(p, ensure_ascii=False) + "\n" for p in partes)
+        return StreamingResponse(linhas, media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     # -------------------------------------------------------------- voz
     @app.get("/api/voz/info", tags=["voz"])

@@ -107,8 +107,10 @@ def api(route):
         estado["inscricoes"].append({**corpo, "conta": conta})
         dados = servico.inscrever_push(corpo.get("sessao_id"), corpo["endpoint"], corpo["keys"]["p256dh"],
                                        corpo["keys"]["auth"], conta)
-    else:
+    elif caminho == "/api/habilidades":
         dados = servico.habilidades()
+    else:
+        return responder(route, 404, {"detail": "Not Found"})
     responder(route, 200, dados)
 
 

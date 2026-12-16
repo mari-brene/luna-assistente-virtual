@@ -5,6 +5,11 @@ A API (api.py) só traduz HTTP <-> estes métodos. Assim a lógica é testável
 sem servidor e trocar FastAPI por outro framework não mexe aqui.
 """
 
+import logging
+import queue
+import threading
+from typing import Iterator
+
 from ..armazenamento import Inscricao, repositorio_inscricoes, repositorio_lembretes
 from ..avisos import disparar_vencidos
 from ..core.assistente import Luna
@@ -15,6 +20,8 @@ from ..push import chave_publica, endpoint_permitido
 from .sessoes import RepositorioSessoes
 
 TAMANHO_MAXIMO_FRASE = 500
+
+log = logging.getLogger("luna.servico")
 
 
 class FraseInvalida(ValueError):
@@ -43,6 +50,42 @@ class ServicoLuna:
 
     def comando(self, frase: str, sessao_id: str | None = None,
                 local: tuple[float, float] | None = None, conta: str | None = None) -> dict:
+        frase, sessao, nova = self._preparar(frase, sessao_id, local, conta)
+        resposta = self.luna.processar(frase, sessao)
+        return self._saida(resposta, sessao.id, nova)
+
+    def comando_em_partes(self, frase: str, sessao_id: str | None = None,
+                          local: tuple[float, float] | None = None, conta: str | None = None) -> Iterator[dict]:
+        """
+        Igual a comando(), mas em streaming: {"tipo": "pedaco", "texto"} enquanto a IA escreve
+        e, por último, {"tipo": "resposta", ...} com a resposta completa (a que vale).
+        A validação acontece já na chamada (antes de começar a transmitir).
+        """
+        frase, sessao, nova = self._preparar(frase, sessao_id, local, conta)
+        fila: queue.Queue = queue.Queue()
+
+        def trabalhar() -> None:
+            try:
+                resposta = self.luna.processar(
+                    frase, sessao, ao_pedaco=lambda t: fila.put({"tipo": "pedaco", "texto": t})
+                )
+                fila.put({"tipo": "resposta", **self._saida(resposta, sessao.id, nova)})
+            except Exception:  # noqa: BLE001 - o cliente precisa saber que acabou
+                log.exception("falha ao processar em streaming")
+                fila.put({"tipo": "erro", "detalhe": "Algo deu errado aqui. Tenta de novo?"})
+            finally:
+                fila.put(None)
+
+        threading.Thread(target=trabalhar, daemon=True).start()
+
+        def transmitir() -> Iterator[dict]:
+            while (item := fila.get()) is not None:
+                yield item
+
+        return transmitir()
+
+    def _preparar(self, frase: str, sessao_id: str | None, local: tuple[float, float] | None,
+                  conta: str | None):
         frase = (frase or "").strip()
         if not frase:
             raise FraseInvalida("A frase está vazia.")
@@ -55,8 +98,7 @@ class ServicoLuna:
                 raise FraseInvalida("Coordenadas inválidas.")
             # arredondadas (~1 km): o suficiente para o clima, sem guardar a posição exata
             sessao.local = (round(lat, 2), round(lon, 2))
-        resposta = self.luna.processar(frase, sessao)
-        return self._saida(resposta, sessao.id, nova)
+        return frase, sessao, nova
 
     # ------------------------------------------------------------ contas
     def entrar(self, sessao_id: str | None, conta: str) -> dict:

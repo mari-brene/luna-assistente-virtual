@@ -3,7 +3,7 @@ import {
   ErroApi,
   URL_API,
   entrarNaConta,
-  enviarComando,
+  enviarComandoAoVivo,
   infoVoz,
   iniciarSessao,
   listarHabilidades,
@@ -65,6 +65,7 @@ export function App() {
   const [habilidades, setHabilidades] = useState<Habilidade[]>([]);
   const [acordando, setAcordando] = useState(false);
   const [contaAberta, setContaAberta] = useState(false);
+  const [aoVivo, setAoVivo] = useState(""); // resposta da IA chegando aos pedaços
   const [maosLivres, setMaosLivres] = useState<EstadoMaosLivres | null>(null); // null = desligado
   const controleMaosLivres = useRef<ControleMaosLivres | null>(null);
   const [conta, setConta] = useState<SessaoConta | null>(() => LOGIN_PELO_LINK ?? contaGuardada());
@@ -273,7 +274,10 @@ export function App() {
     try {
       // localização: só é PEDIDA em perguntas de clima; se já foi permitida, vai junto sempre
       const local = perguntaSobreClima(frase) ? await pedirLocalizacao() : localizacaoGuardada();
-      const r = await avisandoDemora(enviarComando(frase, sessao.current, local));
+      const r = await avisandoDemora(
+        enviarComandoAoVivo(frase, sessao.current, local, (texto) => setAoVivo(texto.replace(/[*_`#>]+/g, ""))),
+      );
+      setAoVivo("");
       guardarSessao(r.sessao_id);
       setStatus("online");
       const links = executarAcoes(r.acoes, {
@@ -290,6 +294,7 @@ export function App() {
       if (r.aguardando_resposta && origem === "maos-livres") controleMaosLivres.current?.atentar();
     } catch (erro) {
       setPensando(false);
+      setAoVivo("");
       if (erro instanceof ErroApi) {
         if (erro.status === undefined) setStatus("offline"); // sem resposta do servidor
         setAviso(erro.message);
@@ -395,7 +400,7 @@ export function App() {
       )}
 
       <main className="conversa">
-        <Mensagens mensagens={mensagens} pensando={pensando} parcial={parcial} />
+        <Mensagens mensagens={mensagens} pensando={pensando} parcial={parcial} aoVivo={aoVivo} />
       </main>
 
       <footer className="rodape">

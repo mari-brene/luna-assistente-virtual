@@ -648,3 +648,16 @@ h1 {
     animation: none;
   }
 }
+
+/* resposta da IA chegando aos pedaços */
+.balao-ao-vivo p::after {
+  content: "▍";
+  margin-left: 2px;
+  color: var(--roxo);
+  animation: cursor-ao-vivo 1s steps(2) infinite;
+}
+@keyframes cursor-ao-vivo {
+  50% {
+    opacity: 0;
+  }
+}

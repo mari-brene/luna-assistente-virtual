@@ -164,7 +164,7 @@ class Conversa:
     def cliente(self):
         return self.clientes[0]
 
-    def _gerar(self, conversa: list[tuple[str, str]], exemplos: list[str]) -> RespostaModelo:
+    def _gerar(self, conversa: list[tuple[str, str]], exemplos: list[str], ao_pedaco=None) -> RespostaModelo:
         """Tenta cada modelo da lista; passa para o próximo se o atual estiver indisponível."""
         lista = "\n".join(f"- {e}" for e in exemplos) or "- (nenhum)"
         instrucoes = INSTRUCOES.format(agora=_agora(), exemplos=lista)
@@ -173,13 +173,25 @@ class Conversa:
             raise ErroIA("todos os modelos estão pausados (sem cota/indisponíveis)", cota_esgotada=True)
         ultimo_erro: ErroIA | None = None
         inicio = self._relogio()
+        emitiu = False
+
+        def repassar(trecho: str) -> None:
+            nonlocal emitiu
+            emitiu = True
+            ao_pedaco(trecho)
+
         for cliente in candidatos:
             if self._relogio() - inicio > ORCAMENTO_S:
                 log.warning("orçamento de %d s esgotado; desistindo desta mensagem", ORCAMENTO_S)
                 raise ErroIA("tempo esgotado tentando os provedores", temporario=True)
             try:
+                if ao_pedaco:
+                    return cliente.gerar(instrucoes, conversa, ferramentas=[FERRAMENTA], ao_pedaco=repassar)
                 return cliente.gerar(instrucoes, conversa, ferramentas=[FERRAMENTA])
             except ErroIA as erro:
+                if emitiu:  # já mostrou parte da resposta: trocar de provedor duplicaria o texto
+                    self._pausar(cliente, erro)
+                    raise
                 # qualquer falha de um provedor passa para o próximo da fila;
                 # erros que não são de cota/sobrecarga ficam como ERROR no log (configuração?)
                 ultimo_erro = erro
@@ -189,12 +201,12 @@ class Conversa:
         assert ultimo_erro is not None
         raise ultimo_erro
 
-    def responder(self, frase: str, sessao, exemplos: list[str] | None = None) -> ResultadoIA:
+    def responder(self, frase: str, sessao, exemplos: list[str] | None = None, ao_pedaco=None) -> ResultadoIA:
         if not self.limitador.permitir(sessao.usuario):
             return ResultadoIA(fala="ia_limite")
         conversa = [*sessao.memoria_ia, ("user", frase)]
         try:
-            resposta = self._gerar(conversa, exemplos or [])
+            resposta = self._gerar(conversa, exemplos or [], ao_pedaco)
         except ErroIA as erro:
             log.error("falha na IA: %s", erro)
             if erro.cota_esgotada:
