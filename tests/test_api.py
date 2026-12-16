@@ -114,7 +114,7 @@ def cliente_contas(monkeypatch):
     app = criar_app(contas=VerificadorContas("https://p.supabase.co", "sb_secret_x", http_get=auth),
                     intervalo_avisos=0)
     c = TestClient(app)
-    c.auth = auth
+    c.supabase_auth = auth
     return c
 
 
@@ -145,7 +145,7 @@ def test_login_traz_lembretes_da_sessao_anonima(cliente_contas):
     # sem login, a sessão anônima já não tem o lembrete
     falas = cliente_contas.post("/api/comando", json={"frase": "ver lembretes", "sessao_id": sid}).json()["falas"]
     assert not any("comprar pão" in f["texto"] for f in falas)
-    assert cliente_contas.auth.chamadas == 1  # token verificado uma vez e guardado em cache
+    assert cliente_contas.supabase_auth.chamadas == 1  # token verificado uma vez e guardado em cache
 
 
 def test_push_desligado_sem_chave(cliente_contas, monkeypatch):
