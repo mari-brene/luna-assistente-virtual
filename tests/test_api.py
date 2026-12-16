@@ -111,8 +111,8 @@ class AuthFalso:
 def cliente_contas(monkeypatch):
     from luna.web.contas import VerificadorContas
     auth = AuthFalso()
-    monkeypatch.setattr("requests.get", auth)
-    app = criar_app(contas=VerificadorContas("https://p.supabase.co", "sb_secret_x"), intervalo_avisos=0)
+    app = criar_app(contas=VerificadorContas("https://p.supabase.co", "sb_secret_x", http_get=auth),
+                    intervalo_avisos=0)
     c = TestClient(app)
     c.auth = auth
     return c

@@ -41,11 +41,12 @@ class Conta:
 
 class VerificadorContas:
     def __init__(self, url: str | None = None, chave: str | None = None, ttl: float = 300,
-                 relogio=time.monotonic):
+                 relogio=time.monotonic, http_get=None):
         self.url = (url if url is not None else os.environ.get("SUPABASE_URL", "")).strip().rstrip("/")
         self.chave = (chave if chave is not None else os.environ.get("SUPABASE_SECRET_KEY", "")).strip()
         self.ttl = ttl
         self.relogio = relogio
+        self._get = http_get or requests.get  # injetável nos testes (sem mexer no requests global)
         self._cache: dict[str, tuple[Conta, float]] = {}
         self._trava = threading.Lock()
 
@@ -64,7 +65,7 @@ class VerificadorContas:
             if guardado and guardado[1] > agora:
                 return guardado[0]
         try:
-            resposta = requests.get(
+            resposta = self._get(
                 f"{self.url}/auth/v1/user", timeout=TIMEOUT,
                 headers={"apikey": self.chave, "Authorization": f"Bearer {token}"},
             )

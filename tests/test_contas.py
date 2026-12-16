@@ -23,9 +23,9 @@ def test_desligado_sem_configuracao():
 
 def test_cache_e_expiracao(monkeypatch):
     chamadas = []
-    monkeypatch.setattr("requests.get", lambda *a, **k: chamadas.append(1) or Resp(200, {"id": "abc", "email": "a@b.c"}))
     tempo = [0.0]
-    v = VerificadorContas("https://p.supabase.co", "sb_secret_x", ttl=60, relogio=lambda: tempo[0])
+    v = VerificadorContas("https://p.supabase.co", "sb_secret_x", ttl=60, relogio=lambda: tempo[0],
+                          http_get=lambda *a, **k: chamadas.append(1) or Resp(200, {"id": "abc", "email": "a@b.c"}))
     assert v.verificar("t").usuario == "u:abc"
     v.verificar("t")
     assert len(chamadas) == 1
@@ -43,9 +43,8 @@ def test_erros(monkeypatch, resposta, erro):
         if isinstance(resposta, Exception):
             raise resposta
         return resposta
-    monkeypatch.setattr("requests.get", get)
     with pytest.raises(erro):
-        VerificadorContas("https://p.supabase.co", "k").verificar("token")
+        VerificadorContas("https://p.supabase.co", "k", http_get=get).verificar("token")
 
 
 def test_token_gigante_nem_vai_ao_supabase():

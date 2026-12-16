@@ -132,10 +132,20 @@ def ok(msg):
     print(f"  ✔ {msg}")
 
 
+def esperar(condicao, segundos=10):
+    import time
+    limite = time.monotonic() + segundos
+    while not condicao():
+        assert time.monotonic() < limite, "tempo esgotado esperando condição"
+        page.wait_for_timeout(100)
+
+
 assert (BUILD / "index.html").is_file(), f"build não encontrado em {BUILD}"
 srv = servir_build()
 with sync_playwright() as p:
-    nav = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+    # Chromium completo (headless novo): o "headless shell" padrão não tem PushManager
+    nav = p.chromium.launch(executable_path=os.environ.get("CHROME") or None,
+                            channel=None if os.environ.get("CHROME") else "chromium")
     ctx = nav.new_context(locale="pt-BR", service_workers="allow")
     ctx.grant_permissions(["notifications"], origin=URL)
     ctx.add_init_script(PUSH_FALSO)
@@ -158,8 +168,8 @@ with sync_playwright() as p:
     page.evaluate("navigator.serviceWorker.ready")
     resposta = enviar("me lembra de tomar água daqui a 2 horas")
     assert "tomar água" in resposta and ("hoje" in resposta or "amanhã" in resposta), resposta
-    page.wait_for_timeout(500)
-    assert estado["inscricoes"] and estado["inscricoes"][-1]["endpoint"] == ENDPOINT
+    esperar(lambda: estado["inscricoes"])
+    assert estado["inscricoes"][-1]["endpoint"] == ENDPOINT
     sessao = page.evaluate("localStorage.getItem('luna:sessao')")
     assert repositorio_inscricoes().listar(sessao)[0].endpoint == ENDPOINT
     ok("permissão + inscrição enviada à API, ligada à sessão")
@@ -197,8 +207,7 @@ with sync_playwright() as p:
     expect(page.locator(".linha-luna .balao").last).to_contain_text("Trouxe 1 lembrete")
     assert estado["codigos_pedidos"] == ["ana@exemplo.com"]
     assert [l.texto for l in repositorio_lembretes().listar("u:ana@exemplo.com")] == ["tomar água"]
-    page.wait_for_timeout(500)
-    assert estado["inscricoes"][-1]["conta"] == "u:ana@exemplo.com"  # aparelho passou para a conta
+    esperar(lambda: estado["inscricoes"][-1]["conta"] == "u:ana@exemplo.com")  # aparelho passou para a conta
     ok("código errado recusado; certo entra, traz o lembrete e o aparelho para a conta")
 
     print("4. outro aparelho logado vê os mesmos lembretes")
