@@ -11,6 +11,7 @@ As tabelas ficam com RLS ligado e sem policies: só o backend (chave secret)
 consegue ler/gravar. Ver supabase/lembretes.sql.
 """
 
+import logging
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -20,6 +21,7 @@ from ..core.relogio import fuso as fuso_por_nome
 from .base import ErroArmazenamento, Inscricao, Lembrete, Vencido
 
 TIMEOUT = 10
+log = logging.getLogger("luna.armazenamento")
 
 
 class _TabelaSupabase:
@@ -62,6 +64,12 @@ class _TabelaSupabase:
         return len(resposta.json())
 
 
+def _sem_coluna(erro: ErroArmazenamento) -> bool:
+    """Banco ainda sem a migração de lembretes com hora (supabase/lembretes.sql não foi rodado de novo)."""
+    texto = str(erro)
+    return ("42703" in texto or "PGRST204" in texto) and ("quando" in texto or "avisado" in texto)
+
+
 class LembretesSupabase(_TabelaSupabase):
     tabela = "lembretes"
 
@@ -69,13 +77,23 @@ class LembretesSupabase(_TabelaSupabase):
         dados = {"usuario": usuario, "texto": texto}
         if momento:
             dados["quando"] = momento.astimezone(timezone.utc).isoformat()
-        self._requisitar("POST", json=dados, prefer="return=minimal")
+        try:
+            self._requisitar("POST", json=dados, prefer="return=minimal")
+        except ErroArmazenamento as erro:
+            if not (momento and _sem_coluna(erro)):
+                raise
+            log.warning("tabela sem a coluna 'quando': rode supabase/lembretes.sql; salvando sem hora")
+            dados.pop("quando")
+            self._requisitar("POST", json=dados, prefer="return=minimal")
 
     def listar(self, usuario: str) -> list[Lembrete]:
-        resposta = self._requisitar(
-            "GET",
-            params={"select": "id,texto,criado_em,quando,avisado", "usuario": f"eq.{usuario}", "order": "id.asc"},
-        )
+        params = {"select": "id,texto,criado_em,quando,avisado", "usuario": f"eq.{usuario}", "order": "id.asc"}
+        try:
+            resposta = self._requisitar("GET", params=params)
+        except ErroArmazenamento as erro:
+            if not _sem_coluna(erro):
+                raise
+            resposta = self._requisitar("GET", params={**params, "select": "id,texto,criado_em"})
         lembretes = []
         for l in resposta.json():
             criado = self._data(l["criado_em"])
@@ -92,10 +110,15 @@ class LembretesSupabase(_TabelaSupabase):
         self._requisitar("DELETE", params={"usuario": f"eq.{usuario}"})
 
     def vencidos(self, ate: datetime) -> list[Vencido]:
-        resposta = self._requisitar("GET", params={
-            "select": "id,usuario,texto", "avisado": "is.false",
-            "quando": f"lte.{ate.astimezone(timezone.utc).isoformat()}", "order": "quando.asc", "limit": "100",
-        })
+        try:
+            resposta = self._requisitar("GET", params={
+                "select": "id,usuario,texto", "avisado": "is.false",
+                "quando": f"lte.{ate.astimezone(timezone.utc).isoformat()}", "order": "quando.asc", "limit": "100",
+            })
+        except ErroArmazenamento as erro:
+            if _sem_coluna(erro):
+                return []  # sem migração ainda: nada agendado
+            raise
         return [Vencido(l["id"], l["usuario"], l["texto"]) for l in resposta.json()]
 
     def marcar_avisado(self, lembrete_id: int) -> None:

@@ -279,3 +279,21 @@ def test_escolha_do_repositorio_de_inscricoes(supabase, monkeypatch):
     assert isinstance(repositorio_inscricoes(), InscricoesSupabase)
     monkeypatch.delenv("SUPABASE_URL")
     assert isinstance(repositorio_inscricoes(), InscricoesSQLite)
+
+
+def test_banco_sem_migracao_continua_funcionando(supabase):
+    """Antes de rodar o SQL novo: lembretes seguem funcionando (sem hora) e o disparo não quebra."""
+    original = supabase.__call__
+
+    def antigo(metodo, url, params=None, json=None, headers=None, timeout=None):
+        usa_coluna_nova = "quando" in (json or {}) or "quando" in str(params or {}) or "avisado" in str(params or {})
+        if url.endswith("/lembretes") and usa_coluna_nova:
+            return RespostaFalsa(400, {"code": "42703", "message": 'column lembretes.quando does not exist'})
+        return original(metodo, url, params=params, json=json, headers=headers, timeout=timeout)
+
+    import requests as _r
+    _r.request = antigo
+    repo = LembretesSupabase(URL, CHAVE_NOVA)
+    repo.adicionar("ana", "pagar boleto", datetime(2026, 12, 16, 9, tzinfo=fuso()))
+    assert [(l.texto, l.momento) for l in repo.listar("ana")] == [("pagar boleto", None)]
+    assert repo.vencidos(datetime(2030, 1, 1, tzinfo=fuso())) == []
