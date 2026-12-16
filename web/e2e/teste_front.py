@@ -452,8 +452,7 @@ with sync_playwright() as p:
 
     # silenciar no meio do áudio corta o resto
     estado["duracao_voz"], estado["vozes"] = 2.5, []
-    page.get_by_label("Mensagem para a Luna").fill("lembrar de regar as plantas")
-    page.get_by_label("Mensagem para a Luna").press("Enter")
+    enviar(page, "lembrar de regar as plantas")
     enviar(page, "lembrar de levar o lixo")
     estado["vozes"].clear()
     page.get_by_label("Mensagem para a Luna").fill("ver lembretes")
